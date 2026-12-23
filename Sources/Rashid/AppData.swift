@@ -14,6 +14,9 @@ enum AppData {
 
     static var isDevelopment: Bool { developmentRoot != nil }
 
+    /// For what is too big for settings.
+    static var folder: URL { developmentRoot ?? URL.applicationSupportDirectory.appending(path: "Rashid", directoryHint: .isDirectory) }
+
     static let defaults: UserDefaults = {
         guard let root = developmentRoot else { return .standard }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

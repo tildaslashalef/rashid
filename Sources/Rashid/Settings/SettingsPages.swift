@@ -20,6 +20,11 @@ struct GeneralPage: View {
                     Text("Reopen windows, tabs and splits")
                     Text("In the folders they were in. Programs start again")
                 }
+                Toggle(isOn: $settings.keepsScreens) {
+                    Text("Bring back what was on screen")
+                    Text("With its history. It is kept encrypted on this Mac for up to two weeks, and never while you type a password")
+                }
+                .disabled(!settings.reopensWindows)
             }
             Section("Closing") {
                 Toggle("Ask before closing a running program", isOn: $settings.asksBeforeClosing)

@@ -127,7 +127,7 @@ public final class TerminalSession: @unchecked Sendable {
     /// Rows above the screen that a snapshot includes.
     static let overscan = 16
 
-    public init(launch: Launch, columns: Int, rows: Int, palette: Palette, isDark: Bool, scrollback: Int, quietTime: Double = 3) throws {
+    public init(launch: Launch, columns: Int, rows: Int, palette: Palette, isDark: Bool, scrollback: Int, kept: Data? = nil, quietTime: Double = 3) throws {
         self.quietTime = quietTime
         self.columns = max(2, columns)
         self.rows = max(1, rows)
@@ -135,13 +135,13 @@ public final class TerminalSession: @unchecked Sendable {
         self.isDark = isDark
         _ = PictureDecoder.ready
         pty = try Pty(launch, columns: self.columns, rows: self.rows)
-        func kept(_ text: String) -> UnsafeMutableBufferPointer<UInt8> {
+        func lasting(_ text: String) -> UnsafeMutableBufferPointer<UInt8> {
             let place = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: text.utf8.count)
             _ = place.initialize(from: text.utf8)
             return place
         }
-        name = kept([launch.environment["TERM_PROGRAM"] ?? "rashid", launch.environment["TERM_PROGRAM_VERSION"]].compactMap { $0 }.joined(separator: " "))
-        terminfo = kept(launch.environment["TERM"] ?? "xterm-256color")
+        name = lasting([launch.environment["TERM_PROGRAM"] ?? "rashid", launch.environment["TERM_PROGRAM_VERSION"]].compactMap { $0 }.joined(separator: " "))
+        terminfo = lasting(launch.environment["TERM"] ?? "xterm-256color")
 
         var terminal: GhosttyTerminal?
         var state: GhosttyRenderState?
@@ -149,7 +149,9 @@ public final class TerminalSession: @unchecked Sendable {
         var event: GhosttyKeyEvent?
         var mouseEncoder: GhosttyMouseEncoder?
         var mouseEvent: GhosttyMouseEvent?
-        guard ghostty_terminal_new(nil, &terminal, UInt16(self.columns), UInt16(self.rows)) == GHOSTTY_SUCCESS, let terminal,
+        terminal = kept.flatMap { Self.terminal(from: $0) }
+        if terminal == nil { ghostty_terminal_new(nil, &terminal, UInt16(self.columns), UInt16(self.rows)) }
+        guard let terminal,
               ghostty_render_state_new(nil, &state) == GHOSTTY_SUCCESS, let state,
               ghostty_render_state_row_iterator_new(nil, &rowIterator) == GHOSTTY_SUCCESS,
               ghostty_render_state_row_cells_new(nil, &rowCells) == GHOSTTY_SUCCESS,

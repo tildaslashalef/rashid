@@ -89,7 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if Development.savesWindows { saveWindows() }
+        if Development.savesWindows {
+            saveWindows()
+            if Settings.shared.reopensWindows { SavedScreens.save(windows.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) }
+        }
         windows.forEach { $0.workspace.closeEverything() }
     }
 

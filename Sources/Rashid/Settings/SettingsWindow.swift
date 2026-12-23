@@ -28,12 +28,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// What a search finds on the page, besides its title.
     var settings: [String] {
         switch self {
-        case .general: ["Open Rashid at login", "Reopen windows, tabs and splits", "Ask before closing a running program", "New tabs and splits open in"]
+        case .general: ["Open Rashid at login", "Reopen windows, tabs and splits", "Bring back what was on screen", "Ask before closing a running program", "New tabs and splits open in"]
         case .interface: ["Match System", "Light", "Dark", "Window glass", "Pane spacing", "Pane headers", "Strength of inactive panes"]
         case .themes: ["Tint the window with the theme", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
         case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",
-                          "Left and Right follow the screen", "Option key", "Lines kept above the screen"]
-        case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Bold text uses bright colors"]
+                          "Left and Right follow the screen", "Option key", "Each pane remembers its keyboard", "Lines kept above the screen"]
+        case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Mix all 256 colors from the theme", "Bold text uses bright colors"]
         case .cursor: ["Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape"]
         case .shortcuts: Action.allCases.map(\.title)
         case .notifications: ["Mark the tab", "Show a notification", "Badge the Dock icon", "Play a sound", "Tell me when a command took longer than", "The bell makes a sound"]

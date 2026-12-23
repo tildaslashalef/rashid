@@ -110,7 +110,7 @@ final class Workspace {
     func restore(_ saved: SavedWindow) -> Bool {
         for tab in saved.tabs {
             let panes = tab.panes.compactMap { old -> Pane? in
-                let pane = makePane(id: old.id, directory: old.folder)
+                let pane = makePane(id: old.id, directory: old.folder, screen: SavedScreens.load(old.id))
                 pane?.ownDirection = old.direction.flatMap(TextDirection.init)
                 return pane
             }
@@ -121,9 +121,9 @@ final class Workspace {
         return true
     }
 
-    private func makePane(id: UUID = UUID(), directory: String?) -> Pane? {
+    private func makePane(id: UUID = UUID(), directory: String?, screen: Data? = nil) -> Pane? {
         do {
-            let pane = try Pane(id: id, directory: directory, theme: theme)
+            let pane = try Pane(id: id, directory: directory, theme: theme, screen: screen)
             pane.workspace = self
             return pane
         } catch {

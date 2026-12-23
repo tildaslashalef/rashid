@@ -93,6 +93,13 @@ final class Settings {
     var longCommand: Int { didSet { defaults.set(longCommand, forKey: "notifications.longCommand") } }
     /// Windows, tabs and splits open again where they were.
     var reopensWindows: Bool { didSet { defaults.set(reopensWindows, forKey: "general.reopensWindows") } }
+    /// With what was on screen in them.
+    var keepsScreens: Bool {
+        didSet {
+            defaults.set(keepsScreens, forKey: "general.keepsScreens")
+            if !keepsScreens { SavedScreens.clear() }
+        }
+    }
     var asksBeforeClosing: Bool { didSet { defaults.set(asksBeforeClosing, forKey: "general.asksBeforeClosing") } }
 
     var direction: TextDirection { didSet { defaults.set(direction.rawValue, forKey: "arabic.direction") } }
@@ -177,6 +184,7 @@ final class Settings {
         soundsBell = flag("notifications.soundsBell", true)
         longCommand = AppData.defaults.object(forKey: "notifications.longCommand") as? Int ?? 30
         reopensWindows = flag("general.reopensWindows", true)
+        keepsScreens = flag("general.keepsScreens", false)
         asksBeforeClosing = flag("general.asksBeforeClosing", true)
         direction = choice("arabic.direction", .automatic)
         arabicStart = choice("arabic.start", .right)

@@ -45,12 +45,12 @@ final class Pane: Identifiable {
     /// Gives the pane a direction of its own, unless it is the usual one.
     func choose(_ direction: TextDirection) { ownDirection = direction == Settings.shared.direction ? nil : direction }
 
-    init(id: UUID = UUID(), directory: String?, theme: Theme) throws {
+    init(id: UUID = UUID(), directory: String?, theme: Theme, screen: Data? = nil) throws {
         self.id = id
         let settings = Settings.shared
         let palette = theme.palette
         session = try TerminalSession(launch: .shell(directory: directory, version: AppData.version), columns: 80, rows: 24,
-                                      palette: palette, isDark: theme.isDark, scrollback: settings.scrollback)
+                                      palette: palette, isDark: theme.isDark, scrollback: settings.scrollback, kept: screen)
         view = TerminalView(session: session, font: settings.font,
                             direction: settings.direction, palette: palette)
         follow(settings)

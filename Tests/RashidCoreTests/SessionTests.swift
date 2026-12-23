@@ -358,4 +358,34 @@ final class Harness: TerminalSessionDelegate {
         #expect(html.contains("<div dir=\"auto\"><span style=\"font-weight: bold;\">مرحبا</span></div><div dir=\"auto\"><span style=\"font-weight: bold;\">يا عالم</span></div>"))
         #expect(html.contains("color: #010203") && !html.contains("var(") && !html.contains("<style"))
     }
+
+    @Test func aScreenComesBack() async throws {
+        let long = (1...30).map { "سطر \($0)\r\n" }.joined()
+        let first = try Harness("/usr/bin/printf", ["%s", long + "\u{1B}[31mأحمر\u{1B}[0m\u{1B}[?1000h\u{1B}[?2004h$ half"])
+        try await first.wait("the end") { first.ended }
+        let kept = try #require(first.session.keep())
+        let launch = TerminalSession.Launch(program: "/bin/echo", arguments: ["echo", "new"], environment: [:], directory: "/private/tmp")
+        let second = try TerminalSession(launch: launch, columns: 40, rows: 10, palette: testPalette, isDark: true, scrollback: 1000, kept: kept)
+        for _ in 0..<100 where !second.allText.contains("new") { try await Task.sleep(for: .milliseconds(20)) }
+        let lines = second.allText.split(separator: "\n").map(String.init)
+        #expect(lines.first == "سطر 1")
+        #expect(Array(lines.suffix(2)) == ["أحمر$ half", "new"])
+        #expect(!second.wantsMouse)
+        let screen = try #require(second.snapshot())
+        let red = screen.rows.last { $0.cells.first?.scalar == 0x623 }
+        #expect(red?.cells.first?.foreground == testPalette.ansi[1])
+        // What can't be read is left alone, and the shell starts as always.
+        #expect(TerminalSession.terminal(from: Data("nonsense".utf8)) == nil)
+        #expect(TerminalSession.terminal(from: kept.dropLast(100)) == nil)
+    }
+
+    /// The other screen, of an editor for example, is not what comes back.
+    @Test func theUsualScreenComesBack() async throws {
+        let first = try Harness("/usr/bin/printf", ["%s", "before\r\n\u{1B}[?1049heditor"])
+        try await first.wait("the end") { first.ended }
+        let launch = TerminalSession.Launch(program: "/bin/echo", arguments: ["echo", "after"], environment: [:], directory: "/private/tmp")
+        let second = try TerminalSession(launch: launch, columns: 40, rows: 10, palette: testPalette, isDark: true, scrollback: 1000, kept: first.session.keep())
+        for _ in 0..<100 where !second.allText.contains("after") { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(second.allText.contains("before") && !second.allText.contains("editor"))
+    }
 }
