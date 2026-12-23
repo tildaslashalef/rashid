@@ -346,8 +346,27 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the answer") { harness.lines.contains("/private/tmp") }
         let command = try #require(harness.session.lastCommand)
         #expect(command.text == "pwd" && command.exitCode == nil)
-        #expect(harness.session.run("echo again"))
-        try await harness.wait("the second answer") { harness.lines.contains("again") }
+        // Back at the prompt, and no further: Return is the user's.
+        #expect(harness.session.typeAgain("echo again"))
+        try await harness.wait("the text at the prompt") { harness.lines.contains { $0.hasSuffix("$ echo again") } }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!harness.lines.contains("again"))
+        // This shell would run the first line by itself.
+        #expect(!harness.session.typeAgain("echo one\necho two"))
+        #expect(!harness.session.typeAgain("echo \u{1B}[201~"))
+        harness.session.terminate()
+    }
+
+    /// The mark of a prompt can come from any program, and undoes no answer.
+    @Test func aRefusalHoldsForTheProgram() async throws {
+        let harness = try Harness("/bin/sh", ["-i"])
+        try await harness.wait("the prompt") { harness.lines.first?.contains("$") == true }
+        harness.session.type("/bin/sh -c 'echo ready; read a; printf \"\\033]133;A\\007\"; echo printed; read b'\r")
+        try await harness.wait("the program") { harness.lines.contains("ready") }
+        harness.session.allowClipboard(.refused, text: nil)
+        harness.session.type("\r")
+        try await harness.wait("its mark") { harness.lines.contains("printed") }
+        #expect(harness.session.clipboardAccess == .refused)
         harness.session.terminate()
     }
 
@@ -452,7 +471,7 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the event") { harness.lines.contains("end") }
         let text = harness.session.allText.replacing("\n", with: ""), secret = Data("سر".utf8).base64EncodedString()
         let parts = text.split(separator: #/event: |first: |second: /#)
-        #expect(parts.count == 4)
+        try #require(parts.count == 4)
         #expect(!parts[1].contains(secret))
         #expect(parts[2].contains(secret))
         #expect(!parts[3].contains(secret))

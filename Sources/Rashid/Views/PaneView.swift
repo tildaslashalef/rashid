@@ -72,6 +72,14 @@ struct PaneView: View {
                     if let asker = pane.clipboardAsker { ClipboardQuestion(asker: asker, isNarrow: size.width < 560) { access in act { pane.answerClipboard(access) } }.padding(8) }
                 }
                 .overlay(alignment: .bottom) {
+                    if tab.warnsOfPasswords, isActive, tab.zoomedID == nil {
+                        Label("Over ssh, a password you type goes to every pane too", systemImage: "exclamationmark.triangle")
+                            .font(.system(size: 12)).foregroundStyle(theme.text).multilineTextAlignment(.leading)
+                            .padding(.horizontal, 12).padding(.vertical, 8).floatingGlass(radius: 12).padding(10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .bottom) {
                     if let selecting = pane.selecting { SelectingHint(selecting: selecting, isNarrow: size.width < 460).padding(10) }
                 }
                 .overlay(alignment: .bottom) {

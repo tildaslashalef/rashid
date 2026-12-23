@@ -163,7 +163,7 @@ extension TerminalSession {
             let session = TerminalSession.from(userdata)
             guard let event = event?.pointee else { return }
             session.followCommand(event)
-            if event.kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_START { session.endClipboardAccess() }
+            if event.kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_START { session.promptEndsClipboardAccess() }
             guard !session.isMarking else { return }
             switch event.kind {
             case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START: session.tell(.promptStarted)

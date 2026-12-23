@@ -31,7 +31,8 @@ enum SavedScreens {
     }
 
     static func load(_ pane: UUID) -> Data? {
-        guard Settings.shared.keepsScreens, let sealed = try? Data(contentsOf: file(pane)), let date = date(file(pane)), -date.timeIntervalSinceNow < longest,
+        remove { date(file($0)).map { -$0.timeIntervalSinceNow > longest } ?? false }
+        guard Settings.shared.keepsScreens, let sealed = try? Data(contentsOf: file(pane)),
               let key = key(makes: false), let box = try? AES.GCM.SealedBox(combined: sealed) else { return nil }
         return try? AES.GCM.open(box, using: key, authenticating: Data(pane.uuidString.utf8))
     }

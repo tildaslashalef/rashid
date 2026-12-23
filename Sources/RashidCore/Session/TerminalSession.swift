@@ -129,6 +129,8 @@ public final class TerminalSession: @unchecked Sendable {
     /// What the user said about the clipboard; nil when not asked yet.
     var clipboardAccess: ClipboardAccess?
     var clipboardText: String?
+    /// The process group that the user's answer is about.
+    var clipboardAsker: pid_t?
     /// For a program that fetches what was pasted.
     var pastedText: String?
 

@@ -195,15 +195,17 @@ extension TerminalSession {
         return true
     }
 
-    /// Runs a command in the shell, in place of what is typed there. False
-    /// when something else is running.
-    public func run(_ text: String) -> Bool {
-        guard isRunning, !isBusy else { return false }
+    /// Types a command again, in place of what is typed there. It is never
+    /// run from here: what a program prints can pass for a command, so the
+    /// user sees it and presses Return. False when something else is running,
+    /// or when a line of it would run by itself.
+    public func typeAgain(_ text: String) -> Bool {
+        guard isRunning, !isBusy, !text.unicodeScalars.contains(where: { $0.value == 0x1B }) else { return false }
+        let waitsForReturn = lock.withLock { mode(2004) }
+        guard waitsForReturn || !text.contains(where: \.isNewline) else { return false }
         // To the end of the line, and delete all of it.
         press(KeyPress(code: 14, modifiers: .control, plain: 0x65))
         press(KeyPress(code: 32, modifiers: .control, plain: 0x75))
-        guard paste(text, confirmed: true) == .pasted else { return false }
-        press(KeyPress(code: KeyCode.enter, text: "\r", plain: 0x0D))
-        return true
+        return paste(text) == .pasted
     }
 }

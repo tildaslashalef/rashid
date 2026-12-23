@@ -12,7 +12,20 @@ final class Tab: Identifiable {
     var activeID: UUID
     var zoomedID: UUID?
     /// What is typed in one pane goes to all of them.
-    var typesInAll = false
+    var typesInAll = false {
+        didSet {
+            guard typesInAll != oldValue else { return }
+            warnsOfPasswords = typesInAll
+            guard typesInAll else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                self?.warnsOfPasswords = false
+            }
+        }
+    }
+    /// A password asked for on another machine looks like any other text
+    /// from here, so the user has to know where it goes.
+    private(set) var warnsOfPasswords = false
 
     init(_ pane: Pane) {
         tree = .pane(pane.id)
@@ -425,7 +438,7 @@ final class Workspace {
                 if let text = session.output(of: command) { self?.save(text, from: view?.window) }
             }
             menu.add("Read Its Output", isEnabled: !command.isRunning) { if let text = session.output(of: command) { _ = pane.read(text) } }
-            menu.add("Run It Again", isEnabled: !session.isBusy) { if !session.run(command.text) { NSSound.beep() } }
+            menu.add("Type It Again", isEnabled: !session.isBusy) { if !session.typeAgain(command.text) { NSSound.beep() } }
             menu.addItem(.separator())
         }
         func add(_ action: Action) { menu.addItem(MainMenu.item(action)) }

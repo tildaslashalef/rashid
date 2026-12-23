@@ -67,7 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Folders dropped on the icon or opened with Rashid. A file opens the
     /// folder it is in. A rashid:// link asks first.
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let link = urls.lazy.compactMap({ FolderLink($0) }).first { DispatchQueue.main.async { self.ask(about: link) } }
+        if let link = urls.lazy.compactMap({ FolderLink($0) }).first {
+            // Not on the main queue: the question would keep it, and every
+            // terminal would stand still until it is answered.
+            RunLoop.main.perform { MainActor.assumeIsolated { self.ask(about: link) } }
+        }
         for url in urls where url.isFileURL {
             let folder = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
             if waitingFolders != nil { waitingFolders?.append(folder.path) } else { open(folder: folder.path) }
@@ -121,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillTerminate(_ notification: Notification) {
         if Development.savesWindows {
             saveWindows()
-            if Settings.shared.reopensWindows { SavedScreens.save(windows.filter { !$0.isQuick }.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) }
+            if Settings.shared.reopensWindows { SavedScreens.save(windows.filter { !$0.isQuick }.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) } else { SavedScreens.clear() }
         }
         windows.forEach { $0.workspace.closeEverything() }
         Settings.shared.flush()
@@ -299,8 +303,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             workspace.save(output, from: window?.window)
         case .lastFailure:
             guard let session = workspace.active?.session, let command = session.lastFailure, session.scroll(to: command) else { NSSound.beep(); return }
-        case .runAgain:
-            guard let session = workspace.active?.session, let command = session.lastCommand, session.run(command.text) else { NSSound.beep(); return }
+        case .typeAgain:
+            guard let session = workspace.active?.session, let command = session.lastCommand, session.typeAgain(command.text) else { NSSound.beep(); return }
         case .clear: workspace.active?.session.press(KeyPress(code: 37, modifiers: .control, plain: 0x6C))
         case .textDirection:
             guard let pane = workspace.active else { return }

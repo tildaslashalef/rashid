@@ -17,6 +17,7 @@ extension TerminalSession {
     public func allowClipboard(_ access: ClipboardAccess, text: String?) {
         lock.withLock {
             clipboardAccess = access
+            clipboardAsker = pty.foreground
             clipboardText = access == .refused ? nil : text
         }
     }
@@ -31,7 +32,13 @@ extension TerminalSession {
     /// The next prompt ends what was allowed, and what was refused. The lock
     /// is held.
     func endClipboardAccess() {
-        (clipboardAccess, clipboardText, pastedText) = (nil, nil, nil)
+        (clipboardAccess, clipboardText, clipboardAsker, pastedText) = (nil, nil, nil, nil)
+    }
+
+    /// A program can print a prompt mark too: that must not undo a no.
+    func promptEndsClipboardAccess() {
+        if clipboardAccess == .refused, clipboardAsker == pty.foreground, pty.foreground != pty.process { return }
+        endClipboardAccess()
     }
 
     func answerClipboardReads() {
@@ -74,6 +81,8 @@ extension TerminalSession {
             send(GHOSTTY_CLIPBOARD_READ_RESULT_SUCCESS, text)
             return
         }
+        // The answer was for another program.
+        if clipboardAccess != nil, clipboardAsker != pty.foreground { endClipboardAccess() }
         switch clipboardAccess {
         case .once, .untilPrompt:
             let text = clipboardText ?? ""

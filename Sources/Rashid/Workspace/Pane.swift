@@ -161,9 +161,12 @@ final class Pane: Identifiable {
                 wasBusy = isBusy
                 if !session.reportsCommands {
                     take(isBusy ? .commandStarted : .commandEnded(exitCode: nil))
-                    if !isBusy { take(.promptStarted); session.forgetClipboardAccess() }
+                    if !isBusy { take(.promptStarted) }
                 }
-                if !isBusy { (clipboardAsker, sharesClipboard) = (nil, false) }
+                if !isBusy {
+                    (clipboardAsker, sharesClipboard) = (nil, false)
+                    session.forgetClipboardAccess()
+                }
             }
             if hidesInput != session.hidesInput { hidesInput.toggle() }
             SecureInput.update()

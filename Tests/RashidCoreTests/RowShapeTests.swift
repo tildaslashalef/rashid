@@ -139,5 +139,20 @@ import Testing
         // The sign is made for reading left to right.
         #expect(glyphs("عالم != 12", joins: true).contains([plain[2], plain[1]]))
         #expect(glyphs("عالم != 12", joins: false).contains([plain[2], plain[1]]))
+        // It ends where running text starts, and nothing is drawn twice.
+        #expect(glyphs("❯>=a مرحبا", joins: true).flatMap(\.self).count == glyphs("❯>=a مرحبا", joins: false).flatMap(\.self).count)
+        #expect(glyphs("$ >=مرحبا", joins: true).flatMap(\.self).count == glyphs("$ >=مرحبا", joins: false).flatMap(\.self).count)
+    }
+
+    /// Whatever stands before an input with Arabic, each cell is drawn once.
+    @Test(.enabled(if: FontLibrary.fixedFamilies().contains("JetBrainsMono Nerd Font Mono"))) func aSignStopsAtRunningText() {
+        func count(joins: Bool) -> Int {
+            var choice = FontChoice()
+            (choice.family, choice.joinsSymbols) = ("JetBrainsMono Nerd Font Mono", joins)
+            var order = RowOrder(columns: 24)
+            order.flows = [.init(places: 1..<9, startsAtRight: false)]
+            return RowShape(row: ScreenRow(">=a مرحبا", columns: 24), order: order, fonts: Fonts(choice, backingScale: 2)).glyphs.map(\.glyphs.count).reduce(0, +)
+        }
+        #expect(count(joins: true) == count(joins: false))
     }
 }

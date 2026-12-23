@@ -196,7 +196,9 @@ public struct RowShape {
         let first = order.logical[place]
         guard isSymbol(cells[first]) else { return nil }
         var end = place + 1
-        while end < order.logical.count, order.logical[end] == first + end - place, isSymbol(cells[order.logical[end]]), Ink(cells[order.logical[end]]) == Ink(cells[first]),
+        // Running text beside it is set on its own.
+        let limit = order.flows.map(\.places.lowerBound).filter { $0 > place }.min() ?? order.logical.count
+        while end < limit, order.logical[end] == first + end - place, isSymbol(cells[order.logical[end]]), Ink(cells[order.logical[end]]) == Ink(cells[first]),
               cells[order.logical[end]].style == cells[first].style { end += 1 }
         guard end > place + 1, let runs = fonts.sign(cells[first..<first + end - place].map(\.scalar), style: cells[first].style).runs else { return nil }
         for run in runs { glyphs.append(Glyphs(font: run.font, glyphs: run.glyphs, positions: run.positions, origin: CGFloat(place) * fonts.cell.width, column: first)) }
