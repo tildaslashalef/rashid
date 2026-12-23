@@ -116,12 +116,19 @@ the user's own Rashid: only when they ask.
 
 ## Performance
 
-`make perf` times what a person feels (`Sources/RashidBench`, never in the
-app): reading big logs and JSON, a screen of Arabic, finding a word in 100,000
-lines, memory. After a change to the session, the Arabic layer or the drawing,
-compare with the commit before it: `make perf ARGS="--against HEAD~1"`. It is
-not in `make check`: numbers from another Mac or another day say nothing. The
-files it reads are made by it and stay in `build/perf`.
+`make perf` times what a person feels: reading big logs, JSON and a full-screen
+program, a screen of Arabic, finding a word in 100,000 lines and memory
+(`Sources/RashidBench`, never in the app), then starting, typing and streaming in
+the app's own window (`FrameClock`, only in a scripted development build). After
+a change to the session, the Arabic layer or the drawing, compare with the commit
+before it: `make perf ARGS="--against HEAD~1"`. The window opens over the
+others for about 20 seconds in each round, without taking the keyboard;
+`--no-window` leaves it out. It is not in `make check`: numbers from another Mac
+or another day say nothing. The files it reads are made by it and stay in
+`build/perf`. New numbers go into the README and `docs/ARCHITECTURE.md` together.
+
+An improvement counts when it shows in runs with and without it, with the same
+steps; one good run is not enough.
 
 ## Testing it yourself
 

@@ -62,6 +62,28 @@ and pull requests are closed, because I can't promise the time they deserve.
 Version 1.0.0 is in preview: complete, and in use to find what is still wrong.
 Rashid needs macOS 26 and a Mac with Apple silicon.
 
+## Performance
+
+`make perf` measures what a person feels, on files it makes itself, in the app's
+real window as well as without one. On an Apple M4 Pro with macOS 27.3, in
+December 2026:
+
+| | |
+| --- | --- |
+| From a key to its letter, in English | 2.9 ms |
+| From a key to its letter, in an Arabic line | 4.3 ms |
+| From opening Rashid to a prompt | 0.18 s |
+| Reading a log of 200 MB in the window | 251 MB/s |
+| Reading what a full-screen program draws | 154 MB/s |
+| Drawing a whole new screen of Arabic | 2.5 ms |
+| 100,000 lines of history in memory | 102 MB, 10 MB once it is quiet |
+| Finding an Arabic word in them | 0.32 s |
+
+These are the middle of five runs. Times in the window end when macOS has the
+picture; the screen shows it at its next refresh. Numbers from another Mac can't be
+compared with these, but two versions on the same Mac can:
+`make perf ARGS="--against HEAD~1"`.
+
 ## Building
 
 You need Xcode 26 or later and [Zig](https://ziglang.org/download) 0.17. The

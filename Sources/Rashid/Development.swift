@@ -11,6 +11,11 @@ import RashidCore
 /// typed TEXT (as on a US keyboard), typedArabic TEXT (the same keys on an Arabic one), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main, about, news or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, focus (print what they name), window
 /// (prints the window's number), quit.
+///
+/// To measure (scripts/perf.sh), each printing a name, a number and a unit with
+/// tabs between them: raise (the window over the others, still without the
+/// focus), startup, delay NAME TEXT (typing each letter of TEXT), flood NAME
+/// COMMAND (its pictures, until nothing new comes).
 enum Development {
     private static let script: String? = {
         guard AppData.isDevelopment, let index = CommandLine.arguments.firstIndex(of: "--script"), CommandLine.arguments.indices.contains(index + 1) else { return nil }
@@ -18,6 +23,7 @@ enum Development {
     }()
 
     static var isScripted: Bool { script != nil }
+    static let clock = isScripted ? FrameClock() : nil
     /// The window that the steps are for, once a script chose one.
     private(set) weak static var window: WorkspaceWindow?
     /// A script starts from nothing, unless it is about this.
@@ -30,7 +36,10 @@ enum Development {
 
     static func run(_ app: AppDelegate) {
         guard let script else { return }
+        // Behind other windows the Mac would slow it down.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "A script runs")
         Task {
+            defer { ProcessInfo.processInfo.endActivity(activity) }
             for line in script.split(separator: "\n") {
                 let words = line.split(separator: " ", maxSplits: 1).map(String.init)
                 await step(words[0], words.count > 1 ? words[1] : "", app)
@@ -70,6 +79,29 @@ enum Development {
                 try? await Task.sleep(for: .milliseconds(90))
             }
         case "paste": app.current?.workspace.active?.view.insert(pasted: value.replacing("\\n", with: "\n"))
+        case "raise": window?.orderFrontRegardless()
+        case "startup":
+            say("start to the shell's prompt", clock?.firstText ?? 0, "ms")
+        case "delay":
+            guard let clock, let view = app.current?.workspace.active?.view, let name = value.split(separator: " ").first else { return }
+            var times: [Double] = []
+            for (index, letter) in value.dropFirst(name.count + 1).enumerated() {
+                // Not in step with the screen's refresh.
+                try? await Task.sleep(for: .milliseconds(40 + index * 7 % 23))
+                times.append(await clock.delay(in: view) { press(String(letter), code: 200, [], app) })
+            }
+            let (middle, slowest) = FrameClock.summary(times, few: 5)
+            say("typing a letter, \(name)", middle, "ms")
+            say("  slowest 5%", slowest, "ms")
+        case "flood":
+            guard let clock, let view = app.current?.workspace.active?.view, let name = value.split(separator: " ").first else { return }
+            clock.forget()
+            view.session.type(value.dropFirst(name.count + 1) + "\r")
+            let start = ContinuousClock.now
+            while clock.last < start || clock.last.duration(to: .now) < .seconds(1) { try? await Task.sleep(for: .milliseconds(50)) }
+            let (middle, slowest) = FrameClock.summary(clock.frames)
+            say("window: a frame of \(name)", middle, "ms")
+            say("  slowest 1%", slowest, "ms")
         case "wait": try? await Task.sleep(for: .seconds(numbers.first ?? 1))
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
         case "theme": if let theme = (TerminalTheme.builtIn + Settings.shared.ownThemes).first(where: { $0.id == value }) { Settings.shared.use(theme) }
@@ -213,6 +245,8 @@ enum Development {
         default: print("unknown step", name)
         }
     }
+
+    private static func say(_ name: String, _ value: Double, _ unit: String) { print("\(name)\t\(value)\t\(unit)"); fflush(stdout) }
 
     private static func press(_ text: String, code: UInt16, _ flags: NSEvent.ModifierFlags, _ app: AppDelegate) {
         guard let window = app.current?.window,

@@ -2,8 +2,8 @@
 # target says which one it runs.
 #
 #   make check      build and test
-#   make perf       times reading, drawing, finding and memory
-#                   (ARGS="--app", ARGS="--against HEAD~1")
+#   make perf       times reading, drawing, finding, memory, starting and typing
+#                   (ARGS="--no-window", ARGS="--against HEAD~1")
 #   make run        a development build, run
 #   make release    build/Rashid.app as a release bundle
 #   make dmg        build/Rashid-<version>.dmg from a fresh release bundle

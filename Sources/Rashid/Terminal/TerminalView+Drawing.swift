@@ -8,6 +8,7 @@ extension TerminalView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext, !screen.rows.isEmpty else { return }
+        Development.clock?.draw(self)
         context.setShouldSmoothFonts(false)
         let height = fonts.cell.height
         let first = max(screen.above, screen.above + Int((dirtyRect.minY - Self.inset.top) / height) - 1)

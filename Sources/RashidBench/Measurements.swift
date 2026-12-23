@@ -18,6 +18,8 @@ func timed<T>(_ work: () throws -> T) rethrows -> (T, Double) {
 }
 
 func median(_ values: [Double]) -> Double { values.isEmpty ? 0 : values.sorted()[values.count / 2] }
+/// What 99 of 100 are not above.
+func slowest(_ values: [Double]) -> Double { values.isEmpty ? 0 : values.sorted()[Int((Double(values.count) * 0.99).rounded(.up)) - 1] }
 
 /// What the system counts as this process's memory, in MB.
 func memory() -> Double {
@@ -73,7 +75,10 @@ struct Measurements {
         // Without a timer the run loop returns at once instead of waiting.
         let timer = Timer.scheduledTimer(withTimeInterval: 0.001, repeats: true) { _ in }
         defer { timer.invalidate() }
-        for file in ["server.log", "server-color.log", "records.json", "one-line.json"] { try reading(file) }
+        // The first letters of each kind load their fonts, once in the life of
+        // the app. That isn't what a frame costs.
+        for file in ["arabic.txt", "full-screen.txt"] { _ = try draw(file) }
+        for file in ["server.log", "server-color.log", "records.json", "one-line.json", "full-screen.txt"] { try reading(file) }
         try frames("arabic.txt")
         try frames("server.log")
         try history("server.log")
@@ -83,16 +88,24 @@ struct Measurements {
 
     /// A flood of output while the screen is drawn as in the app.
     private func reading(_ name: String) throws {
-        let file = data.appending(path: name)
-        let megabytes = Double(try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) / 1_048_576
+        let megabytes = Double(try data.appending(path: name).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) / 1_048_576
+        let (frames, time) = try timed { try draw(name) }
+        say("read \(name)", megabytes / time * 1000, "MB/s")
+        say("  a frame meanwhile", median(frames), "ms")
+        say("  slowest 1%", slowest(frames), "ms")
+    }
+
+    /// How long each frame took while a file was read.
+    private func draw(_ name: String) throws -> [Double] {
         let canvas = Canvas(fonts)
         var frames: [Double] = []
-        let (_, time) = try timed {
-            let reader = try Reader(file, history: 10000)
-            reader.finish { frames.append(canvas.draw(reader.session).reduce(0, +)) }
+        let reader = try Reader(data.appending(path: name), history: 10000)
+        reader.finish {
+            // Nothing while a program holds its screen back.
+            let times = canvas.draw(reader.session)
+            if times[3] > 0 { frames.append(times.reduce(0, +)) }
         }
-        say("read \(name)", megabytes / time * 1000, "MB/s")
-        say("  slowest frame meanwhile", frames.max() ?? 0, "ms")
+        return frames
     }
 
     /// Every row is new, as when scrolling fast.

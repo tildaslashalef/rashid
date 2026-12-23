@@ -181,6 +181,7 @@ final class TerminalView: NSView {
 
     func refresh() {
         lastRefresh = .now
+        Development.clock?.begin()
         guard let new = session.snapshot() else { return }
         show(new)
         delegate?.terminalViewDidRefresh(self)

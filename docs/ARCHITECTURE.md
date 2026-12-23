@@ -81,23 +81,43 @@ the order of the text.
 
 ## Performance
 
-`make perf` measures what a person feels, on files it makes itself. It says
-nothing across machines, so a change is compared with the commit before it:
+`make perf` measures what a person feels, on files it makes itself: logs, JSON, a
+full-screen program and Arabic text, the same bytes every time. It has two parts:
+
+- `RashidBench` uses `RashidCore` without a window: reading, each step of a frame,
+  finding, memory. Its numbers are steady, so it is the one to compare versions
+  with.
+- The app goes through a script in its real window, with `FrameClock` watching:
+  starting, the delay from a key to its letter, and the frames while output pours
+  in. A time ends when Core Animation has handed the picture to the window server;
+  the screen's own refresh can't be seen from there. A program that only echoes
+  takes the typing, so that no shell is measured.
+
+Both warm up first. Loading fonts, and Core Animation's change to the GPU after
+some 50 pictures (35 ms), happen once and aren't what a frame costs. The report
+gives the middle run and, for frames and letters, the slowest few percent.
+
+It says nothing across machines, so a change is compared with the commit before it:
 `make perf ARGS="--against HEAD~1"`. For orientation, on the Mac Rashid is made
-on, in December 2026:
+on (Apple M4 Pro, macOS 27.3), in December 2026:
 
-| | |
-| --- | --- |
-| Reading a log | about 250 MB/s |
-| One frame of Arabic | 2.5 ms |
-| One frame of a log | 1.8 ms |
-| 100,000 lines in memory | 102 MB, 10 MB once packed |
-| Finding a word in them | 0.3 s |
-| Slowest frame while a big log streams | 9 ms |
+| | Middle | Slowest |
+| --- | --- | --- |
+| A key to its letter, in English | 2.9 ms | 4.9 ms (5%) |
+| A key to its letter, in Arabic | 4.3 ms | 10 ms (5%) |
+| A frame while a log streams, in the window | 2.1 ms | 20 ms (1%) |
+| A frame of a full-screen program, in the window | 2.5 ms | 5.6 ms (1%) |
+| One whole frame of Arabic, without a window | 2.5 ms | |
+| One whole frame of a log, without a window | 1.8 ms | |
+| Reading a log, in the window | 251 MB/s | |
+| Reading a full-screen program, in the window | 154 MB/s | |
+| Starting, to the prompt | 0.18 s | 0.43 s, the first time after a build |
+| 100,000 lines in memory | 102 MB, 10 MB once packed | |
+| Finding a word in them | 0.32 s | |
 
-A frame should stay well under 8 ms, the time a 120 Hz screen gives; only the
-slowest one in a flood of output takes longer. Slower by more than a few percent
-needs a reason in the commit.
+A frame should stay under 8 ms, the time a 120 Hz screen gives. The slowest few
+while a log streams don't yet. Slower by more than a few percent needs a reason in
+the commit.
 
 ## Tests
 

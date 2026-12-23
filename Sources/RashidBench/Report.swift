@@ -38,7 +38,7 @@ func printFiles(_ files: [String]) throws {
         }
         // The next file starts with an empty history.
         try Array("\u{1B}[0m\u{1B}[3J\u{1B}[2J\u{1B}[H".utf8).withUnsafeBytes(send)
-        results.append("app: print \((file as NSString).lastPathComponent)\t\(Double(data.count) / 1_048_576 / time * 1000)\tMB/s")
+        results.append("window: read \((file as NSString).lastPathComponent)\t\(Double(data.count) / 1_048_576 / time * 1000)\tMB/s")
     }
     print(results.joined(separator: "\n"))
 }
