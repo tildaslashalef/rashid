@@ -65,7 +65,7 @@ enum Action: String, CaseIterable, Identifiable {
     case previousPrompt, nextPrompt, lastFailure, copyLastOutput, saveLastOutput, runAgain, clear
     case markLine, previousMark, nextMark
     case biggerText, smallerText, actualSize
-    case retypeWord, textDirection, inspector
+    case retypeWord, readingView, textDirection, inspector
     case theme, settings, commands
 
     enum Group: String, CaseIterable { case panes = "Panes", tabs = "Tabs", window = "Window", text = "Text", arabic = "Arabic text", app = "App" }
@@ -123,6 +123,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .smallerText: (.text, "Smaller Text", "cmd+-")
         case .actualSize: (.text, "Default Text Size", "cmd+0")
         case .retypeWord: (.arabic, "Retype Word on Other Keyboard", "shift+cmd+k")
+        case .readingView: (.text, "Reading View", "shift+cmd+o")
         case .textDirection: (.arabic, "Text Direction", "alt+cmd+r")
         case .inspector: (.arabic, "BiDi Inspector", "alt+cmd+i")
         case .theme: (.app, "Theme…", "")

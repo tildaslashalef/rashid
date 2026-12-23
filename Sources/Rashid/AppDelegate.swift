@@ -241,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .find:
             // What is typed before the field is there must not reach a shell.
             window?.window.makeFirstResponder(nil)
+            // It looks through the terminal, not the page over it.
+            workspace.active?.page = nil
             workspace.active?.finder.open()
         case .findNext: workspace.active?.finder.step(1)
         case .findPrevious: workspace.active?.finder.step(-1)
@@ -261,6 +263,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let pane = workspace.active else { return }
             let all = TextDirection.allCases
             pane.choose(all[(all.firstIndex(of: pane.direction)! + 1) % all.count])
+        case .readingView:
+            guard let pane = workspace.active else { return }
+            if pane.page != nil { pane.page = nil; workspace.focusActive() } else if !pane.read() { NSSound.beep() }
         case .inspector: workspace.active?.isInspecting.toggle()
         case .commands:
             window?.window.makeFirstResponder(nil)

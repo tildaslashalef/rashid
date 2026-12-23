@@ -14,6 +14,9 @@ final class Pane: Identifiable {
     /// The program that asked what is on the clipboard and waits for a yes.
     private(set) var clipboardAsker: String?
     @ObservationIgnored private var sharesClipboard = false
+    /// What is open to read over the terminal.
+    var page: Page?
+    @ObservationIgnored weak var readingText: NSView?
     /// Selecting with the keys: still on the way to the text, or on it.
     enum Selecting { case moving, holding }
     private(set) var selecting: Selecting?
@@ -113,6 +116,21 @@ final class Pane: Identifiable {
         if activity != tracker.activity { activity = tracker.activity; Notifier.shared.updateBadge() }
         if percent != tracker.percent { percent = tracker.percent }
     }
+
+    // MARK: Reading
+
+    /// Opens a text as a page; without one, what is selected or the last
+    /// output. False when there is nothing to read.
+    func read(_ text: String? = nil) -> Bool {
+        guard let text = text ?? view.selectedText ?? session.lastOutput else { return false }
+        let new = Page(text)
+        guard !new.isEmpty else { return false }
+        page = new
+        return true
+    }
+
+    /// What the keyboard is for in this pane.
+    var keyView: NSView { page == nil ? view : readingText ?? view }
 
     // MARK: The clipboard
 

@@ -176,7 +176,7 @@ final class Workspace {
     /// Puts the keyboard in the active pane, once its view is in the window.
     func focusActive() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, !panel.isOpen, let view = active?.view, let window = view.window else { return }
+            guard let self, !panel.isOpen, let view = active?.keyView, let window = view.window else { return }
             window.makeFirstResponder(view)
         }
     }
@@ -414,6 +414,7 @@ final class Workspace {
             menu.add("Save Its Output…", isEnabled: !command.isRunning) { [weak self, weak view = pane.view] in
                 if let text = session.output(of: command) { self?.save(text, from: view?.window) }
             }
+            menu.add("Read Its Output", isEnabled: !command.isRunning) { if let text = session.output(of: command) { _ = pane.read(text) } }
             menu.add("Run It Again", isEnabled: !session.isBusy) { if !session.run(command.text) { NSSound.beep() } }
             menu.addItem(.separator())
         }
@@ -426,7 +427,7 @@ final class Workspace {
         menu.addItem(.separator())
         [.splitRight, .splitDown, .zoomPane, .movePane, .closePane].forEach(add)
         menu.addItem(.separator())
-        [.textDirection, .inspector].forEach(add)
+        [.readingView, .textDirection, .inspector].forEach(add)
         return menu
     }
 }

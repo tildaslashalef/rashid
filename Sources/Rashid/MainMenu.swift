@@ -26,7 +26,7 @@ enum MainMenu {
         add([.copy, .copyWithColors, .copyLastOutput, .saveLastOutput, .paste, nil, .selectAll, .selectWithKeys, nil, .find, .findNext, .findPrevious, nil, .retypeWord, .runAgain, .clear], to: edit)
 
         let view = menu("View", in: bar)
-        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, .lastFailure, nil, .markLine, .previousMark, .nextMark, nil, .textDirection, .inspector, nil], to: view)
+        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, .lastFailure, nil, .markLine, .previousMark, .nextMark, nil, .readingView, .textDirection, .inspector, nil], to: view)
         let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
 
