@@ -72,6 +72,16 @@ final class Harness: TerminalSessionDelegate {
                                    .commandStarted, .commandEnded(exitCode: 3)])
     }
 
+    /// A program asks before it sends a picture. Rashid draws none, so it
+    /// must not say it can: with no answer, the program shows something else.
+    @Test func picturesAreNotPromised() async throws {
+        let ask = #"stty raw -echo; printf '\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\033\\\033[c'; answer=$(dd bs=1 count=4 2>/dev/null | od -An -tx1); stty sane; echo "answer:$answer""#
+        let harness = try Harness("/bin/sh", ["-c", ask])
+        try await harness.wait("the end") { harness.ended }
+        // The answer to the second question, ESC [ ? 6, comes first.
+        #expect(harness.session.allText.replacing(" ", with: "").contains("answer:1b5b3f36"))
+    }
+
     @Test func allTheLinesAskedForAreKept() async throws {
         let harness = try Harness("/usr/bin/seq", ["-f", "%0100g", "20000"], columns: 120, scrollback: 10_000)
         try await harness.wait("the end") { harness.ended }
