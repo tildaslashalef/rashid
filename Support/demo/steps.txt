@@ -1,0 +1,63 @@
+size 1160 700
+wait 2.5
+window
+wait 2
+pause Arabic that joins, in the right order, at any prompt
+type bat حجر-رشيد.md
+wait 0.5
+key enter
+wait 4
+action splitRight
+wait 0.8
+pause Forgot that your keyboard was in Arabic? ⇧⌘K types the word again
+typedArabic git log
+wait 1.8
+action retypeWord
+wait 1.2
+action retypeWord
+wait 1.4
+type  --oneline
+wait 0.3
+key enter
+wait 2
+pause Split panes, tabs, and everything you do in English
+action splitDown
+wait 1
+type cal 7 1799
+wait 0.3
+key enter
+wait 3
+action focusLeft
+wait 0.3
+action zoomPane
+wait 0.5
+key cmd+k
+wait 0.3
+pause File names, search results: every part in its place
+type grep -n مصر *.md
+wait 0.5
+key enter
+wait 3.5
+pause Find needs no tashkeel
+action find
+wait 0.4
+find هبه النيل
+wait 3.5
+key escape
+wait 0.3
+key cmd+k
+pause Long lines break anywhere. ⇧⌘O reads them as a page
+type cat المفتاح.txt
+wait 0.4
+key enter
+wait 1.8
+action readingView
+wait 5
+action zoomPane
+wait 0.8
+pause Seventeen themes, dark and light
+theme rashid-light
+appearance light
+wait 4
+pause end
+quit

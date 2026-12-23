@@ -11,6 +11,8 @@
 #                   Rashid (APP, default /Applications/Rashid.app), and opened
 #   make vt         the terminal library, from the source Support/vt.env pins
 #   make brand      SVGs and a sheet of the icons, in build/brand
+#   make demo       the README's icon and demo, in docs/media, recorded from
+#                   the app (needs ffmpeg, bat, and fish as the login shell)
 #
 # SIGN_IDENTITY passes through to scripts/bundle.sh.
 
@@ -25,10 +27,10 @@ ARGS ?=
 VERSION := $(shell tr -d '[:space:]' < VERSION)
 VT := Vendor/ghostty-vt.xcframework
 
-.PHONY: help build test check perf run bundle release dmg install vt brand clean
+.PHONY: help build test check perf run bundle release dmg install vt brand demo clean
 
 help:
-	@sed -n '4,15p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '4,17p' Makefile | sed 's/^# \{0,1\}//'
 
 $(VT):
 	scripts/vt.sh
@@ -78,6 +80,9 @@ install: release
 brand:
 	swift build --product RashidRender
 	.build/debug/RashidRender brand build/brand
+
+demo: $(VT)
+	scripts/demo.sh
 
 clean:
 	rm -rf .build build/Rashid.app build/Rashid-*.dmg

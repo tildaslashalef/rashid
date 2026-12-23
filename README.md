@@ -1,3 +1,5 @@
+<h3 align="center"><img src="docs/media/icon.png" alt="The Rashid icon: a cursor and the Arabic letter ra on a dark stone" width="140"></h3>
+
 # Rashid (رشيد)
 
 **A macOS terminal whose Arabic is right.**
@@ -12,6 +14,10 @@ is any mix.
 It is named after Rashid (رشيد), the town in Egypt that Europe calls Rosetta, where
 a stone was found with one text in several scripts, side by side.
 
+![Rashid showing an Arabic note about the Rosetta Stone beside English commands in split panes, fixing a command typed on the Arabic keyboard, searching, and the reading view](docs/media/demo.gif)
+
+*Recorded from the real app with `make demo`.*
+
 ## Arabic
 
 - Letters join, all diacritics (tashkeel) sit where they should, and words have
@@ -21,7 +27,9 @@ a stone was found with one text in several scripts, side by side.
   their places.
 - The cursor, arrow keys, clicks and selections follow what you see. Copied text
   is always the original.
-- **Retype Word** (⇧⌘K) fixes a word typed on the wrong keyboard: `مس` becomes `ls`.
+- **Retype Word** (⇧⌘K) for when you forgot which keyboard was on: `لهف` becomes
+  `git`, and pressing it again fixes the word before. It goes by the keys you
+  pressed, so it works for any command, path or word, in both directions.
 - **Reading view** (⇧⌘O) shows long output as a page.
 - Find takes Arabic however it is written: `العربية` finds `العَرَبِيَّةُ` and `العربيه`.
 - Persian, Urdu and Hebrew are tested too.

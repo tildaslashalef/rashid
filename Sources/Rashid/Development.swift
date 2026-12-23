@@ -8,7 +8,7 @@ import RashidCore
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
-/// typed TEXT (as on a US keyboard), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// typed TEXT (as on a US keyboard), typedArabic TEXT (the same keys on an Arabic one), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main, about, news or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
@@ -59,6 +59,16 @@ enum Development {
             view.typedKeys.clear()
             for letter in value { if let code = (0...127).first(where: { KeyCode.latin($0) == letter }) { view.typedKeys.type(String(letter), code: code, isShifted: false) } }
             view.session.type(value)
+        case "typedArabic":
+            // The same keys, on the user's Arabic keyboard.
+            guard let view = app.current?.workspace.active?.view, let keyboard = Keyboard.forLetters(rightToLeft: true) else { return }
+            view.typedKeys.clear()
+            for letter in value {
+                guard let code = (0...127).first(where: { KeyCode.latin($0) == letter }) ?? (letter == " " ? 49 : nil), let text = keyboard.text(code, isShifted: false) else { continue }
+                view.typedKeys.type(text, code: code, isShifted: false)
+                view.session.type(text)
+                try? await Task.sleep(for: .milliseconds(90))
+            }
         case "paste": app.current?.workspace.active?.view.insert(pasted: value.replacing("\\n", with: "\n"))
         case "wait": try? await Task.sleep(for: .seconds(numbers.first ?? 1))
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
@@ -211,6 +221,17 @@ enum Development {
                                            isARepeat: false, keyCode: code) else { return }
         if let event = app.handle(event) { window.sendEvent(event) }
     }
+}
+
+/// Looks like the window in front, for pictures, wherever the focus is.
+final class ScriptedWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    // What the window's own buttons go by.
+    @objc(_hasActiveAppearance) var hasActiveAppearance: Bool { true }
+    @objc(_hasActiveControls) var hasActiveControls: Bool { true }
+    @objc(hasKeyAppearance) var hasKeyAppearance: Bool { true }
+    @objc(hasMainAppearance) var hasMainAppearance: Bool { true }
 }
 
 extension NSPasteboard {

@@ -41,7 +41,8 @@ The version stays `1.0.0-preview.N` until the user says it is stable.
   shortcut.
 - The library in `Vendor/` is built from the commit `Support/vt.env` pins,
   without patches.
-- Mockups, screenshots and working notes stay out of the repository.
+- Mockups, screenshots and working notes stay out of the repository. Only the
+  README's icon and demo are in it (`docs/media`), and `make demo` makes both.
 - Swift 6 language mode, strict concurrency. No new third-party dependency
   without the user's agreement.
 - Commits: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
@@ -148,6 +149,9 @@ acts as if the Mac asked for more contrast. With a locked screen use `draw`: it
 writes a window into a PNG, without its glass. A
 script starts with one new window; `--restore` opens and saves them as usual. The
 script runs the user's real shell: use a scratch folder.
+
+The README's demo is such a script (`Support/demo`): `make demo` records it
+again after a change that shows in it. Look at the GIF before you commit it.
 
 A script can't check what needs the window in front: real clicks on buttons,
 the Arabic keyboard, dead keys. Ask the user for those.

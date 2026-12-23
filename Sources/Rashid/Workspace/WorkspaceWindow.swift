@@ -15,7 +15,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     init?(after previous: WorkspaceWindow?, restoring saved: SavedWindow? = nil, directory: String? = nil, adopting pane: Pane? = nil, isQuick: Bool = false, onClose: @escaping (WorkspaceWindow) -> Void) {
         self.onClose = onClose
         self.isQuick = isQuick
-        window = isQuick ? QuickPanel.make() : NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
+        window = isQuick ? QuickPanel.make() : (Development.isScripted ? ScriptedWindow.self : NSWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
                                                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         window.title = "Rashid"
