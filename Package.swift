@@ -18,6 +18,10 @@ let package = Package(
         .target(name: "CPty"),
         // The terminal session and the Arabic layer. No views.
         .target(name: "RashidCore", dependencies: ["GhosttyVt", "CSheenBidi", "CPty"]),
+        // The mark, shared by the app and the icon renderer.
+        .target(name: "RashidBrand", swiftSettings: [.defaultIsolation(MainActor.self)]),
+        // Draws the app icon and the brand files.
+        .executableTarget(name: "RashidRender", dependencies: ["RashidBrand"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         .testTarget(name: "RashidCoreTests", dependencies: ["RashidCore"]),
     ],
     swiftLanguageModes: [.v6]
