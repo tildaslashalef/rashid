@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         Keyboard.noteUse()
         followSettings()
+        QuickTerminal.shared.follow()
         Notifier.shared.start()
         NSApp.servicesProvider = self
         openFirstWindows()
@@ -61,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if folders.isEmpty, windows.isEmpty { newWindow() } else { folders.forEach(open(folder:)) }
     }
 
-    private func saveWindows() { if Settings.shared.reopensWindows { SavedWindow.save(windows.map(\.workspace.saved)) } }
+    private func saveWindows() { if Settings.shared.reopensWindows { SavedWindow.save(windows.filter { !$0.isQuick }.map(\.workspace.saved)) } }
 
     /// Folders dropped on the icon or opened with Rashid. A file opens the
     /// folder it is in.
@@ -73,9 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func open(folder: String) {
-        if let current {
-            current.workspace.newTab(directory: folder)
-            current.window.makeKeyAndOrderFront(nil)
+        if let window = usual {
+            window.workspace.newTab(directory: folder)
+            window.window.makeKeyAndOrderFront(nil)
         } else {
             newWindow(directory: folder)
         }
@@ -91,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillTerminate(_ notification: Notification) {
         if Development.savesWindows {
             saveWindows()
-            if Settings.shared.reopensWindows { SavedScreens.save(windows.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) }
+            if Settings.shared.reopensWindows { SavedScreens.save(windows.filter { !$0.isQuick }.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) }
         }
         windows.forEach { $0.workspace.closeEverything() }
         Settings.shared.flush()
@@ -112,11 +113,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func clipboardChanged() { windows.flatMap(\.workspace.allPanes).forEach { $0.clipboardChanged() } }
 
-    func newWindow(restoring saved: SavedWindow? = nil, directory: String? = nil, adopting pane: Pane? = nil) {
-        let window = WorkspaceWindow(after: saved == nil ? current : nil, restoring: saved, directory: directory, adopting: pane) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
-        guard let window else { return }
+    /// The same, for what the quick terminal is not the place of.
+    private var usual: WorkspaceWindow? { current.flatMap { $0.isQuick ? nil : $0 } ?? windows.last { !$0.isQuick } }
+
+    @discardableResult
+    func newWindow(restoring saved: SavedWindow? = nil, directory: String? = nil, adopting pane: Pane? = nil, isQuick: Bool = false) -> WorkspaceWindow? {
+        let previous = saved == nil && !isQuick ? usual : nil
+        let window = WorkspaceWindow(after: previous, restoring: saved, directory: directory, adopting: pane, isQuick: isQuick) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+        guard let window else { return nil }
         windows.append(window)
-        window.show()
+        if !isQuick { window.show() }
+        return window
     }
 
     /// Goes to a pane, wherever it is.
@@ -149,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSApp.mainMenu = MainMenu.make()
                 guard let self else { return }
                 Notifier.shared.updateBadge()
+                QuickTerminal.shared.follow()
                 self.windows.flatMap(\.workspace.allPanes).forEach { $0.apply(Settings.shared) }
                 self.followSettings()
             }
@@ -185,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = (item.representedObject as? String).flatMap(Action.init(rawValue:)) else { return true }
         switch action {
-        case .newWindow, .settings, .biggerText, .smallerText, .actualSize: return true
+        case .newWindow, .quickTerminal, .settings, .biggerText, .smallerText, .actualSize: return true
         case .undoClose: return current?.workspace.canUndoClose ?? false
         case .typeInAll:
             item.state = current?.workspace.selected?.typesInAll == true ? .on : .off
@@ -202,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let settings = Settings.shared
         switch action {
         case .newWindow: newWindow(); return
+        case .quickTerminal: QuickTerminal.shared.toggle(); return
         case .settings: SettingsWindow.toggle(); return
         case .goToActivity: goToActivity(); return
         case .biggerText: settings.fontSize = min(settings.fontSize + 1, Settings.fontSizes.upperBound); return

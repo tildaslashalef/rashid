@@ -81,8 +81,8 @@ private struct Bar: View {
             .layoutPriority(1)
             IconButton(action: .newTab, perform: { perform(.newTab) }) { _ in LineIcon.plus }
             Color.clear.frame(minWidth: 40).contentShape(.rect)
-                .gesture(WindowDragGesture())
-                .simultaneousGesture(TapGesture(count: 2).onEnded { workspace.window?.performZoom(nil) })
+                .gesture(WindowDragGesture(), isEnabled: !workspace.isQuick)
+                .simultaneousGesture(TapGesture(count: 2).onEnded { workspace.window?.performZoom(nil) }, isEnabled: !workspace.isQuick)
             IconButton(action: .commands, isOn: workspace.panel.isOpen, perform: { perform(.commands) }) { _ in
                 Image(systemName: "command").font(.system(size: 13))
             }
@@ -90,7 +90,7 @@ private struct Bar: View {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 13))
             }
         }
-        .padding(.leading, 88)
+        .padding(.leading, workspace.isQuick ? 10 : 88)
         .padding(.trailing, 10)
         .opacity(appearsActive ? 1 : 0.6)
     }

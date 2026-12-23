@@ -28,7 +28,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// What a search finds on the page, besides its title.
     var settings: [String] {
         switch self {
-        case .general: ["Open Rashid at login", "Reopen windows, tabs and splits", "Bring back what was on screen", "Ask before closing a running program", "New tabs and splits open in", "Settings as a text file"]
+        case .general: ["Open Rashid at login", "Reopen windows, tabs and splits", "Bring back what was on screen", "Open a terminal over any app", "Ask before closing a running program", "New tabs and splits open in", "Settings as a text file"]
         case .interface: ["Match System", "Light", "Dark", "Window glass", "Pane spacing", "Pane headers", "Strength of inactive panes"]
         case .themes: ["Tint the window with the theme", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
         case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",

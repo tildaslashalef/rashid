@@ -26,6 +26,16 @@ struct GeneralPage: View {
                 }
                 .disabled(!settings.reopensWindows)
             }
+            Section("Quick terminal") {
+                Toggle(isOn: Binding(get: { Action.quickTerminal.shortcut != nil }, set: { Action.quickTerminal.setShortcut($0 ? QuickTerminal.usualShortcut : nil) })) {
+                    Text("Open a terminal over any app")
+                    if let shortcut = Action.quickTerminal.shortcut {
+                        Text(QuickTerminal.shared.isRefused ? "Another app has \(shortcut.label). Choose other keys in Shortcuts" : "\(shortcut.label) drops it down and puts it away. Choose other keys in Shortcuts")
+                    } else {
+                        Text("It drops down from the top of the screen and goes when you leave it")
+                    }
+                }
+            }
             Section("Closing") {
                 Toggle("Ask before closing a running program", isOn: $settings.asksBeforeClosing)
             }

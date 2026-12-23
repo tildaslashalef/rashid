@@ -49,6 +49,7 @@ final class Workspace {
     /// The size the panes share, for deciding what fits.
     @ObservationIgnored var space = CGSize(width: 1000, height: 640)
     @ObservationIgnored weak var window: NSWindow?
+    @ObservationIgnored var isQuick = false
     let panel = CommandPanelModel()
     let tips = Tips()
     @ObservationIgnored var theme = Theme(.standardDark) { didSet { if theme != oldValue { allPanes.forEach { $0.apply(theme) } } } }
@@ -86,7 +87,7 @@ final class Workspace {
     /// The user can see the pane now.
     func isInView(_ pane: Pane) -> Bool {
         guard let tab = selected, tab.panes[pane.id] != nil, tab.zoomedID == nil || tab.zoomedID == pane.id else { return false }
-        return Development.actsActive || NSApp.isActive && window?.isKeyWindow == true
+        return Development.actsActive || (NSApp.isActive || isQuick) && window?.isKeyWindow == true
     }
 
     /// Takes the marks off the panes in view.

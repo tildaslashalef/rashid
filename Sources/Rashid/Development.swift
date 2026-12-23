@@ -45,11 +45,9 @@ enum Development {
             for letter in value { press(String(letter), code: 200, [], app); try? await Task.sleep(for: .milliseconds(15)) }
         case "key":
             guard let shortcut = Shortcut(value) else { return }
-            let codes = ["left": KeyCode.left, "right": KeyCode.right, "up": KeyCode.up, "down": KeyCode.down, "enter": KeyCode.enter,
-                         "tab": KeyCode.tab, "escape": KeyCode.escape, "backspace": KeyCode.backspace, "space": 49]
-            let code = codes[shortcut.key] ?? (0...127).first { KeyCode.latin($0).map(String.init) == shortcut.key } ?? 200
+            let code = shortcut.code ?? 200
             let flags = shortcut.menuKey.1
-            let text = codes[shortcut.key] == nil ? shortcut.key : ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "backspace": "\u{7F}", "space": " "][shortcut.key] ?? shortcut.menuKey.0
+            let text = shortcut.key.count == 1 ? shortcut.key : ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "backspace": "\u{7F}", "space": " "][shortcut.key] ?? shortcut.menuKey.0
             press(text, code: code, flags, app)
         case "action": if let action = Action(rawValue: value) { app.perform(action) }
         case "typed":

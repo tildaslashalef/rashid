@@ -8,8 +8,8 @@ enum SecureInput {
     private static var isOn = false
 
     static func update() {
-        let pane = (NSApp.delegate as? AppDelegate)?.current?.workspace.active
-        let isWanted = Settings.shared.securesPasswords && !Development.isScripted && NSApp.isActive && pane?.hidesInput == true && pane?.view.isActive == true
+        let workspace = (NSApp.delegate as? AppDelegate)?.current?.workspace, pane = workspace?.active
+        let isWanted = Settings.shared.securesPasswords && !Development.isScripted && (NSApp.isActive || workspace?.isQuick == true) && pane?.hidesInput == true && pane?.view.isActive == true
         guard isWanted != isOn else { return }
         isOn = isWanted
         if isWanted { EnableSecureEventInput() } else { DisableSecureEventInput() }

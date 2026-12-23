@@ -32,6 +32,13 @@ struct Shortcut: Hashable {
         key = String(latin)
     }
 
+    /// The key's place on the keyboard.
+    var code: UInt16? {
+        let named: [String: UInt16] = ["left": KeyCode.left, "right": KeyCode.right, "up": KeyCode.up, "down": KeyCode.down, "enter": KeyCode.enter,
+                                       "space": 49, "tab": KeyCode.tab, "escape": KeyCode.escape, "backspace": KeyCode.backspace]
+        return named[key] ?? (0...127).first { KeyCode.latin($0).map(String.init) == key }
+    }
+
     var text: String {
         Self.names.filter { modifiers.contains($0.0) }.map { $0.1 + "+" }.joined() + key
     }
@@ -60,7 +67,7 @@ enum Action: String, CaseIterable, Identifiable {
     case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
     case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits, typeInAll
     case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
-    case newWindow
+    case newWindow, quickTerminal
     case copy, copyWithColors, paste, selectAll, selectWithKeys, find, findNext, findPrevious
     case previousPrompt, nextPrompt, lastFailure, copyLastOutput, saveLastOutput, runAgain, clear
     case markLine, previousMark, nextMark
@@ -102,6 +109,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .closeTab: (.tabs, "Close Tab", "alt+cmd+w")
         case .goToActivity: (.tabs, "Go to Activity", "shift+cmd+a")
         case .newWindow: (.window, "New Window", "cmd+n")
+        case .quickTerminal: (.window, "Quick Terminal", "")
         case .copy: (.text, "Copy", "cmd+c")
         case .copyWithColors: (.text, "Copy with Colors", "alt+cmd+c")
         case .paste: (.text, "Paste", "cmd+v")
@@ -160,7 +168,11 @@ enum Action: String, CaseIterable, Identifiable {
 
     /// Why a shortcut can't be used for this action, or nil when it can.
     func refusal(of shortcut: Shortcut) -> String? {
-        if !shortcut.modifiers.contains(.command) { return "Shortcuts need ⌘, so that programs get every other key." }
+        if self == .quickTerminal, !shortcut.modifiers.contains(.command) {
+            // Taken from every app while Rashid runs.
+            if shortcut.modifiers.isDisjoint(with: [.control, .option]) { return "This shortcut works in every app, so it needs ⌃, ⌥ or ⌘." }
+            if shortcut.modifiers == .control || shortcut.modifiers == .option, shortcut.key.count == 1, shortcut.key.first?.isLetter == true { return "Programs need \(shortcut.label). Try another." }
+        } else if !shortcut.modifiers.contains(.command) { return "Shortcuts need ⌘, so that programs get every other key." }
         if shortcut.modifiers == .command, shortcut.key.count == 1, "123456789".contains(shortcut.key) { return "\(shortcut.label) goes to a tab. Try another." }
         if ["cmd+q", "cmd+h", "cmd+m", "alt+cmd+h"].contains(shortcut.text) { return "\(shortcut.label) belongs to macOS. Try another." }
         if let other = Action.with(shortcut), other != self { return "\(shortcut.label) is used by \(other.title). Try another." }

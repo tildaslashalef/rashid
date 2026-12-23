@@ -19,7 +19,7 @@ enum MainMenu {
         app.addItem(withTitle: "Quit Rashid", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let file = menu("File", in: bar)
-        add([.newWindow, .newTab, nil, .splitRight, .splitDown, nil, .closePane, .closeTab, .undoClose], to: file)
+        add([.newWindow, .newTab, .quickTerminal, nil, .splitRight, .splitDown, nil, .closePane, .closeTab, .undoClose], to: file)
 
         let edit = menu("Edit", in: bar)
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
