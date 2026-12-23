@@ -6,10 +6,9 @@
 
 Developers who write Arabic have had to live with terminals that show it as
 separate letters in the wrong order. An answer from an AI agent, a Markdown file,
-your own notes: all of it hard to read, and harder to edit. Rashid is a full
-terminal for daily work in which Arabic is joined, ordered and placed as on a
-page, at any prompt and in any program. The interface is English; what runs in it
-is any mix.
+your own notes: all of it hard to read, and harder to edit. Rashid is a
+terminal in which Arabic is joined, ordered and placed as on a page, at any prompt
+and in any program. The interface is English; what runs in it is any mix.
 
 It is named after Rashid (رشيد), the town in Egypt that Europe calls Rosetta, where
 a stone was found with one text in several scripts, side by side.
@@ -17,6 +16,16 @@ a stone was found with one text in several scripts, side by side.
 ![Rashid showing an Arabic note about the Rosetta Stone beside English commands in split panes, fixing a command typed on the Arabic keyboard, searching, and the reading view](docs/media/demo.gif)
 
 *Recorded from the real app with `make demo`.*
+
+## What this is, and isn't
+
+Rashid is an experiment, made for fun in my free time. It doesn't try to compete
+with a full terminal such as Ghostty or Rex. It is one process with no multiplexer
+built in: quitting Rashid ends what runs in it, where Rex, for example, keeps
+sessions going in the background.
+
+**Fork it freely.** The [license](LICENSE) lets you do what you like with it. Issues
+and pull requests are closed, because I can't promise the time they deserve.
 
 ## Arabic
 
