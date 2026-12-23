@@ -6,10 +6,12 @@ import SwiftUI
 struct WindowView: View {
     var workspace: Workspace
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let theme = Theme.chosen(isDark: scheme == .dark)
+        // Asking for it here draws again when it changes.
+        let theme = Theme(Settings.shared.theme(isDark: scheme == .dark), isStrong: contrast == .increased || Development.actsStrong)
         ZStack(alignment: .top) {
             if reduceTransparency {
                 theme.solidWindow

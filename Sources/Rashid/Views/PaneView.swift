@@ -47,9 +47,9 @@ struct PaneView: View {
             if hasHeader { header.frame(height: style.headerHeight) }
             TerminalHost(view: pane.view) { pane.workspace === workspace && tab.panes[pane.id] != nil }
                 .padding(.top, hasHeader ? 0 : 6)
-                .opacity(pane.page != nil ? 0 : isActive ? 1 : Settings.shared.inactiveStrength)
+                .opacity(pane.page != nil ? 0 : isActive || theme.isStrong ? 1 : Settings.shared.inactiveStrength)
                 .overlay {
-                    if let page = pane.page { ReadingView(pane: pane, page: page) { act { pane.page = nil } }.opacity(isActive ? 1 : Settings.shared.inactiveStrength) }
+                    if let page = pane.page { ReadingView(pane: pane, page: page) { act { pane.page = nil } }.opacity(isActive || theme.isStrong ? 1 : Settings.shared.inactiveStrength) }
                 }
                 .overlay(alignment: .topTrailing) {
                     if pane.finder.isOpen { FindBar(workspace: workspace, finder: pane.finder).frame(maxWidth: size.width - 16, alignment: .trailing).padding(8) }

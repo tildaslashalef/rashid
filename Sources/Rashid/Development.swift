@@ -9,7 +9,7 @@ import RashidCore
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// typed TEXT (as on a US keyboard), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
-/// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), screen, selection, tabs, focus (print what they name), window
+/// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
     private static let script: String? = {
@@ -24,6 +24,9 @@ enum Development {
     static var savesWindows: Bool { !isScripted || CommandLine.arguments.contains("--restore") }
     /// Draws as if the window were in front.
     static var actsActive: Bool { isScripted }
+
+    /// As if the Mac asked for more contrast.
+    static let actsStrong = isScripted && CommandLine.arguments.contains("--contrast")
 
     static func run(_ app: AppDelegate) {
         guard let script else { return }
@@ -153,6 +156,31 @@ enum Development {
             view.mouseDown(with: event(.leftMouseDown, from))
             if from != to { view.mouseDragged(with: event(.leftMouseDragged, to)) }
             view.mouseUp(with: event(.leftMouseUp, to))
+        case "draw":
+            // For a locked screen: the window's own drawing, without the glass.
+            let words = value.split(separator: " ").map(String.init)
+            guard words.count == 2, let view = (words[1] == "settings" ? SettingsWindow.window : window)?.contentView,
+                  let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
+                (view.window?.backgroundColor ?? .windowBackgroundColor).setFill()
+                view.bounds.fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            view.cacheDisplay(in: view.bounds, to: picture)
+            try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: words[0]))
+            print("drawn", words[0]); fflush(stdout)
+        case "spoken":
+            // What VoiceOver is told: the cursor's line, and where a text is.
+            guard let view = app.current?.workspace.active?.view, let window else { return }
+            let line = view.accessibilityInsertionPointLineNumber()
+            print("spoken", line, view.accessibilityString(for: view.accessibilityRange(forLine: line)) ?? "none", view.accessibilitySelectedTextRange())
+            if let text = view.accessibilityValue() as? NSString, !value.isEmpty {
+                let range = text.range(of: value), frame = window.convertFromScreen(view.accessibilityFrame(for: range))
+                print("place", range, Int(frame.minX), Int(window.frame.height - frame.maxY), Int(frame.width), Int(frame.height), view.accessibilityRange(for: NSPoint(x: view.accessibilityFrame(for: range).maxX - 4, y: view.accessibilityFrame(for: range).midY)))
+            }
+            fflush(stdout)
         case "selection": print("selection", app.current?.workspace.active?.view.selectedText ?? "none"); fflush(stdout)
         case "tabs":
             for tab in app.current?.workspace.tabs ?? [] { print("tab", tab.title, tab.panes.count, tab.zoomedID == nil ? "" : "zoomed") }

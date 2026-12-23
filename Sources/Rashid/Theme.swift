@@ -47,6 +47,8 @@ struct OKLCH: Equatable {
 struct Theme: Equatable {
     let terminal: TerminalTheme
     let isDark: Bool
+    /// "Increase contrast" is on in the Mac's settings.
+    let isStrong: Bool
     /// The background of the terminal, and what the window's glass is tinted with.
     private let ground, frame: OKLCH
     private let ink, soft, strong, bad, good, caution: RGB
@@ -54,8 +56,10 @@ struct Theme: Equatable {
     /// The chosen theme for a light or a dark screen.
     static func chosen(isDark: Bool) -> Theme { Theme(Settings.shared.theme(isDark: isDark)) }
 
-    init(_ terminal: TerminalTheme) {
+    init(_ terminal: TerminalTheme, isStrong: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast) {
         self.terminal = terminal
+        self.isStrong = isStrong
+        let least = isStrong ? 7 : 4.5
         isDark = terminal.isDark
         ground = OKLCH(terminal.background)
         let own = terminal.isDark ? TerminalTheme.standardDark : .standardLight
@@ -70,11 +74,11 @@ struct Theme: Equatable {
             func part(_ x: UInt8, _ y: UInt8) -> UInt8 { UInt8((Double(x) + (Double(y) - Double(x)) * share).rounded()) }
             return RGB(part(a.r, b.r), part(a.g, b.g), part(a.b, b.b))
         }
-        soft = mixed(terminal.foreground, terminal.background, 0.24).readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
-        strong = terminal.ansi[terminal.accent].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
-        bad = terminal.ansi[1].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
-        good = terminal.ansi[2].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
-        caution = terminal.ansi[3].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
+        soft = mixed(terminal.foreground, terminal.background, isStrong ? 0.08 : 0.24).readable(on: behind, atLeast: least, towards: terminal.foreground)
+        strong = terminal.ansi[terminal.accent].readable(on: behind, atLeast: least, towards: terminal.foreground)
+        bad = terminal.ansi[1].readable(on: behind, atLeast: least, towards: terminal.foreground)
+        good = terminal.ansi[2].readable(on: behind, atLeast: least, towards: terminal.foreground)
+        caution = terminal.ansi[3].readable(on: behind, atLeast: least, towards: terminal.foreground)
     }
 
     private func pick(_ light: OKLCH, _ dark: OKLCH) -> Color { (isDark ? dark : light).color }
@@ -90,11 +94,11 @@ struct Theme: Equatable {
 
     var rimBright: Color { pick(OKLCH(1, 0, 0, 0.95), OKLCH(1, 0, 0, 0.26)) }
     var rimFaint: Color { pick(OKLCH(1, 0, 0, 0.25), OKLCH(1, 0, 0, 0.05)) }
-    var edge: Color { pick(OKLCH(0.25, 0.03, 235, 0.14), OKLCH(0, 0, 0, 0.45)) }
+    var edge: Color { isStrong ? text.opacity(0.6) : pick(OKLCH(0.25, 0.03, 235, 0.14), OKLCH(0, 0, 0, 0.45)) }
     var selected: Color { pick(OKLCH(1, 0, 0, 0.62), OKLCH(1, 0, 0, 0.13)) }
     var hover: Color { pick(OKLCH(0.25, 0.02, 225, 0.07), OKLCH(1, 0, 0, 0.08)) }
     var press: Color { pick(OKLCH(0.25, 0.02, 225, 0.12), OKLCH(1, 0, 0, 0.14)) }
-    var line: Color { pick(OKLCH(0.25, 0.02, 225, 0.14), OKLCH(1, 0, 0, 0.12)) }
+    var line: Color { isStrong ? text.opacity(0.6) : pick(OKLCH(0.25, 0.02, 225, 0.14), OKLCH(1, 0, 0, 0.12)) }
     var text: Color { Color(ink) }
     var muted: Color { Color(soft) }
     var accent: Color { Color(strong) }
@@ -112,7 +116,7 @@ struct Theme: Equatable {
         let settings = Settings.shared
         var palette = Palette(foreground: terminal.foreground, background: terminal.background, cursor: terminal.cursor,
                               selection: strong, selectionOpacity: isDark ? 0.30 : 0.24, ansi: terminal.ansi,
-                              minimumContrast: settings.keepsTextReadable ? 3 : 1)
+                              minimumContrast: !settings.keepsTextReadable ? 1 : isStrong ? 7 : 3)
         palette.usesOnlyItsColors = settings.usesOnlyThemeColors
         palette.mixesAllColors = settings.mixesAllColors
         palette.boldIsBright = settings.boldIsBright

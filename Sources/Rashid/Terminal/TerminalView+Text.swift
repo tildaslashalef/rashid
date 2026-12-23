@@ -75,6 +75,4 @@ extension TerminalView {
         }
         return Inspection(runs: runs, isReordered: order.isReordered)
     }
-
-    override func accessibilityValue() -> Any? { session.allText }
 }

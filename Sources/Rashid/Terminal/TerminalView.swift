@@ -30,6 +30,8 @@ final class TerminalView: NSView {
     private(set) var screen = Screen()
     var orders: [RowOrder] = []
     var shapes: [RowShape?] = []
+    /// The rows as VoiceOver reads them, once it asked.
+    var spokenText: ScreenText?
     var painter: RowPainter
     var refreshScheduled = false
     private var playing: Task<Void, Never>?
@@ -233,6 +235,7 @@ final class TerminalView: NSView {
             stopKeySelection()
         }
         seeBlock()
+        tellAssistants(old: old)
         if search != nil { findHighlights() }
         guard same, old.pictures == new.pictures, old.commands == new.commands, old.bookmarks == new.bookmarks else { needsDisplay = true; return }
         for row in changed where row >= new.above {
