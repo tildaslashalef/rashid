@@ -1,34 +1,69 @@
 # Rashid
 
-A native macOS terminal with native Arabic text, for developers who work in
-English and also write and read Arabic. The interface is English; what runs
-inside it can be in either language, or both on one line.
+**A macOS terminal whose Arabic is right.**
 
-- Arabic is joined, ordered and placed as it should be, at any prompt and in
-  any program: typed, pasted, edited, selected and copied. Rashid knows
-  nothing about which program is running.
-- All the diacritics (tashkeel) are drawn on their letters, and stay in the
-  text when it is copied.
-- Tables, prompts, line numbers and file names keep their places around it.
-- The left and right arrow keys move the cursor the way they point.
-- Find (⌘F) looks through the scrollback and takes Arabic however it is
-  written: `العربية` finds `العَرَبِيَّةُ` and `العربيه`.
-- Tabs, split panes, a command panel (⇧⌘P), and a shortcut you can change for
-  every action. Windows, tabs and splits open again after quitting.
-- Hold ⌘ to open addresses and files in the text.
-- Seventeen themes for light and dark, and any Ghostty or iTerm theme file.
-- A tab shows when a program in it needs you, failed, is working or is done,
-  and a notification tells you when you are elsewhere.
+Developers who write Arabic have had to live with terminals that show it as
+separate letters in the wrong order. A commit message, a log, an answer from an
+AI agent: all of it hard to read, and harder to edit. Rashid is a full terminal
+for daily work in which Arabic is joined, ordered and placed as on a page, at any
+prompt and in any program. The interface is English; what runs in it is any mix.
 
-The terminal itself is [libghostty-vt](https://github.com/ghostty-org/ghostty);
-the text order is the Unicode Bidirectional Algorithm, by
-[SheenBidi](https://github.com/Tehreer/SheenBidi).
+It is named after Rashid (رشيد), the town in Egypt that Europe calls Rosetta, where
+a stone was found with one text in several scripts, side by side.
+
+## Arabic
+
+- Letters join, all diacritics (tashkeel) sit where they should, and words have
+  one size with even gaps.
+- Mixed lines read right: an Arabic sentence in an English commit, a path with
+  Arabic folders, numbers, quotations. Tables, prompts and line numbers keep
+  their places.
+- The cursor, arrow keys, clicks and selections follow what you see. Copied text
+  is always the original.
+- **Retype Word** (⇧⌘K) fixes a word typed on the wrong keyboard: `مس` becomes `ls`.
+- **Reading view** (⇧⌘O) shows long output as a page.
+- Find takes Arabic however it is written: `العربية` finds `العَرَبِيَّةُ` and `العربيه`.
+- Persian, Urdu and Hebrew are tested too.
+
+## Terminal
+
+- Tabs, split panes, a quick terminal over any app, typing in several panes at
+  once, and windows that open again after quitting.
+- Commands as blocks: copy, save, read or type one again, and go to the last
+  failure.
+- Tabs that show when a program needs you, failed, works or is done.
+- Pictures, true color, links with ⌘, ligatures, selecting with the keyboard.
+- Seventeen themes, a theme editor, and Ghostty and iTerm theme files.
+- A command panel (⇧⌘P), a shortcut you can change for every action, and settings
+  that can live in your dotfiles.
+- Careful with secrets: programs ask before they read the clipboard, and
+  passwords can't be read by other apps.
+
+## Status
+
+Version 1.0.0 is in preview: complete, and in use to find what is still wrong.
+Rashid needs macOS 26 and a Mac with Apple silicon.
+
+## Building
+
+You need Xcode 26 or later and [Zig](https://ziglang.org/download) 0.17. The
+first build downloads the source of libghostty-vt and compiles it.
+
+```bash
+make check      # build and test
+make run        # a development build, beside an installed Rashid
+make dmg        # build/Rashid-<version>.dmg
+make install    # a release build into /Applications
+```
+
+Prompts with icons need a [Nerd Font](https://www.nerdfonts.com); Rashid finds an
+installed one by itself.
 
 ## Command marks
 
-Going from command to command (⌘↑, ⌘↓), copying the last output (⇧⌘C) and the
-exit code in "a long command finished" need a shell that marks its commands
-(OSC 133). fish does by itself. For zsh, add this at the end of `~/.zshrc`:
+Blocks, going from command to command and exit codes need a shell that marks its
+commands (OSC 133). fish does by itself. For zsh, add this at the end of
+`~/.zshrc`:
 
 ```zsh
 # Tell the terminal where each command starts and ends (OSC 133).
@@ -41,27 +76,29 @@ PS1+=$'%{\e]133;B\a%}'
 
 Rashid changes nothing in your shell's own files.
 
-## Building
+## Credits
 
-Needs a Mac with Apple silicon, macOS 26, Xcode 26 or later, and
-[Zig](https://ziglang.org/download) 0.17 for the terminal library, which the
-first build downloads at the commit `Support/vt.env` pins and compiles.
+**[libghostty](https://github.com/ghostty-org/ghostty)** is the terminal inside
+Rashid: the parser, the grid, the history, the keyboard and picture protocols.
+Mitchell Hashimoto and the Ghostty contributors made one of the best terminals
+there is, and then made its core a library that others can build on. Without it
+there would be no Rashid.
 
-```bash
-make check      # build and test
-make run        # a development build, run
-make release    # build/Rashid.app, to install
-make dmg        # build/Rashid-<version>.dmg
-make install    # a release build into /Applications, opened
-```
+**[Rex](https://www.superlogical.com/rex)**, by Superlogical, is the terminal
+Rashid was made in, and the one that showed how calm and quick a terminal can
+feel. Its tabs, command panel and care for detail were the model for ours, and
+its [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+is how a tab knows that a program needs you. Rashid uses none of its code or
+assets.
 
-The `Makefile` wraps the scripts in `scripts/`. A development build keeps its
-settings in `build/data`, never in `~/Library`, and can run beside an
-installed Rashid.
+The order of Arabic text is worked out by
+[SheenBidi](https://github.com/Tehreer/SheenBidi), by Muhammad Tayyab Akram. The
+themes are by their own authors. All licenses are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-`bundle.sh` signs with the keychain's "Apple Development" certificate (Xcode
-makes one for a free Apple ID) when it has one, so the permissions given to
-Rashid survive rebuilds, and ad hoc otherwise. The version is in `VERSION`.
+## Documents
 
-Prompts with icons need a [Nerd Font](https://www.nerdfonts.com) installed;
-Rashid finds it by itself.
+- [What it does](docs/SPEC.md)
+- [How it looks and feels](docs/DESIGN.md)
+- [How it is built](docs/ARCHITECTURE.md)
+- [What's new](CHANGELOG.md)

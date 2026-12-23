@@ -16,6 +16,17 @@ Arabic: the interface is English, left to right; the content is any mix.
 - `RashidBrand`, `RashidRender`: the mark, drawn in code, and the icon files.
 - `CSheenBidi`: UAX #9, vendored; `CPty`: fork and exec.
 
+## The documents
+
+`docs/` is the source of truth: [SPEC.md](docs/SPEC.md) for what Rashid does,
+[DESIGN.md](docs/DESIGN.md) for how it looks and feels,
+[ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it is built and why. Read the one
+your change is about first. A change in behavior, look or structure changes its
+document in the same commit, and what a user notices goes into `CHANGELOG.md`,
+which the app shows as What's New.
+
+The version stays `1.0.0-preview.N` until the user says it is stable.
+
 ## Rules
 
 - **Nothing depends on which program runs.** No program names, no special
@@ -54,6 +65,9 @@ Arabic: the interface is English, left to right; the content is any mix.
   one by one; that made some wide and some narrow. Only a row too full for its
   text is narrowed, and all of it alike. Everything else sits on the grid.
   `settleMarks` moves back the marks SF Arabic puts beside their letter.
+- `LineReading` finds what UAX #9 would take apart: an Arabic sentence in an
+  English line, paths, dates, quotations. It only joins what is certain; a rule
+  that guesses wrong is worse than none.
 - Programs that shape Arabic themselves send presentation forms; the session
   turns them back into letters (`Script`).
 
@@ -72,6 +86,18 @@ A bug here gets a test in `Tests/RashidCoreTests` first. The BiDi Inspector
 - `TextSearch` finds text, folded by `Folding`: use that for any other search
   too. `Links` finds addresses and paths; `LinkTarget` opens them, and must
   never let text in a terminal start a program.
+- Rows are counted from the first the session ever had, so a row keeps its number
+  while the history moves. Never keep the library's own row numbers.
+- What the user types goes through `send` in `TerminalView+Together`, never
+  straight to the session: a tab can type in all its panes, and a password must
+  not reach one that shows it.
+- A new setting is declared in `Settings` with its usual value, and goes into
+  `keys` and `load()` there and into `SettingsPage.settings` for the search. It
+  must work from the text file while Rashid runs.
+- A `rashid://` link can name a folder and nothing else (`FolderLink`), and
+  always asks.
+- VoiceOver reads `ScreenText`. What is new on screen needs a label there or in
+  its view.
 - Use `NSPasteboard.current`, so that a script leaves the user's clipboard
   alone.
 
@@ -117,7 +143,9 @@ quit
 ```
 
 `window` prints the number for `screencapture -x -o -l<number> file.png`; take
-the picture at a `pause`. All the steps are listed in `Development.swift`. A
+the picture at a `pause`. All the steps are listed in `Development.swift`; `--contrast`
+acts as if the Mac asked for more contrast. With a locked screen use `draw`: it
+writes a window into a PNG, without its glass. A
 script starts with one new window; `--restore` opens and saves them as usual. The
 script runs the user's real shell: use a scratch folder.
 
