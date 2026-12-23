@@ -65,7 +65,8 @@ final class Finder {
             return
         }
         task = Task { [weak self] in
-            let found = await Task.detached { search.matches(in: session.lines()) }.value
+            let work = Task.detached { search.matches(in: session.lines()) }
+            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let self else { return }
             let old = index.flatMap { self.matches.indices.contains($0) ? self.matches[$0] : nil }
             matches = found

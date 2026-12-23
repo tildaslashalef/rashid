@@ -98,7 +98,7 @@ public enum LineOrder {
                 guard !range.isEmpty else { continue }
                 reorder(range, levels: &levels, base: bases[range.lowerBound], text: text,
                         endsRow: range.upperBound == slice.upperBound, into: &order)
-                if levels[range].contains(where: { $0 & 1 == 1 }) {
+                if levels[range].contains(where: { $0 & 1 == 1 }) || text.scalars[range].contains(where: Script.isArabicDigit) {
                     let end = text.columns[range.upperBound - 1] + text.widths[range.upperBound - 1]
                     order.flows.append(.init(places: text.columns[range.lowerBound]..<end, startsAtRight: isAtRight))
                 }

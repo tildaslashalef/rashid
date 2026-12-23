@@ -37,6 +37,9 @@ public final class Fonts {
     private let faces: [CTFont]
     private let arabicFaces: [CTFont]
     private var glyphs: [UInt64: (font: CTFont, glyph: CGGlyph)?] = [:]
+    /// The words set lately. Setting one takes a hundred times longer than
+    /// finding it here, and scrolling shows the same ones again and again.
+    var words = BoundedCache<[UInt32], RowShape.Word>(limit: 4096)
 
     public init(_ choice: FontChoice, backingScale: CGFloat) {
         self.choice = choice

@@ -5,7 +5,8 @@ import Foundation
 final class Contrast {
     private let minimum: Double
     private let target: RGB
-    private var known: [UInt64: RGB] = [:]
+    /// Programs can use any of 16 million colours.
+    private var known = BoundedCache<UInt64, RGB>(limit: 4096)
 
     init(minimum: Double, towards target: RGB) { (self.minimum, self.target) = (minimum, target) }
 

@@ -5,21 +5,43 @@ import Foundation
 /// made one.
 public enum Folding {
     public static func fold(_ text: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars { out.append(contentsOf: fold(scalar)) }
-        return String(out)
+        String(String.UnicodeScalarView(scalars(of: text)))
     }
 
-    static func fold(_ scalar: Unicode.Scalar) -> [Unicode.Scalar] {
+    static func scalars(of text: String) -> [Unicode.Scalar] {
+        var out: [Unicode.Scalar] = []
+        out.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars { fold(scalar, into: &out) }
+        return out
+    }
+
+    @inline(__always)
+    static func fold(_ scalar: Unicode.Scalar, into out: inout [Unicode.Scalar]) {
         // Most of what a terminal shows.
-        if scalar.value < 0x80 { return (0x41...0x5A).contains(scalar.value) ? [Unicode.Scalar(scalar.value + 32)!] : [scalar] }
+        if scalar.value < 0x80 {
+            out.append((0x41...0x5A).contains(scalar.value) ? Unicode.Scalar(scalar.value + 32)! : scalar)
+        } else if (0x0600...0x06FF).contains(scalar.value) {
+            if let letter = arabic[Int(scalar.value) - 0x0600] { out.append(letter) }
+        } else {
+            out += folded(scalar)
+        }
+    }
+
+    /// What each character of the Arabic block becomes; nil for nothing.
+    private static let arabic: [Unicode.Scalar?] = (0x0600...0x06FF).map { folded(Unicode.Scalar(UInt32($0))!).first }
+
+    private static func folded(_ scalar: Unicode.Scalar) -> [Unicode.Scalar] {
         var found: [Unicode.Scalar] = []
         for part in String(scalar).lowercased().decomposedStringWithCanonicalMapping.unicodeScalars {
             switch part {
             case "ـ": break
-            case "ى": found.append("ي")
-            case "ة": found.append("ه")
+            // Persian and Urdu have their own yeh, kaf and heh.
+            case "ى", "ی": found.append("ي")
+            case "ک": found.append("ك")
+            case "ة", "ہ", "ە": found.append("ه")
             case "ٱ": found.append("ا")
+            case "٠"..."٩": found.append(Unicode.Scalar(part.value - 0x0660 + 0x30)!)
+            case "۰"..."۹": found.append(Unicode.Scalar(part.value - 0x06F0 + 0x30)!)
             default:
                 if part.properties.generalCategory == .nonspacingMark || Script.controlsDirection(part.value) { continue }
                 found.append(part)
@@ -35,7 +57,7 @@ public struct TextSearch: Sendable {
 
     /// Nil when there is nothing to look for.
     public init?(_ query: String) {
-        needle = query.unicodeScalars.flatMap(Folding.fold)
+        needle = Folding.scalars(of: query)
         if needle.isEmpty { return nil }
     }
 
@@ -62,7 +84,7 @@ public struct TextSearch: Sendable {
         var found: [Range<Int>] = []
         var start = 0
         while start + needle.count <= text.count {
-            if text[start] == needle[0], text[start..<start + needle.count].elementsEqual(needle) {
+            if text[start] == needle[0], needle.indices.allSatisfy({ text[start + $0] == needle[$0] }) {
                 found.append(start..<start + needle.count)
                 start += needle.count
             } else {
@@ -73,12 +95,16 @@ public struct TextSearch: Sendable {
     }
 
     public func matches(in lines: [Line]) -> [Match] {
-        lines.flatMap { line -> [Match] in
-            let text = line.text.unicodeScalars.flatMap(Folding.fold)
-            return ranges(in: text).enumerated().map { index, range in
-                Match(line: line.row, occurrence: index, row: line.row + min(line.rows - 1, range.lowerBound * line.rows / max(1, text.count)))
+        var found: [Match] = []
+        for line in lines {
+            // The user typed on, and nobody waits for this any more.
+            if Task.isCancelled { return [] }
+            let text = Folding.scalars(of: line.text)
+            for (index, range) in ranges(in: text).enumerated() {
+                found.append(Match(line: line.row, occurrence: index, row: line.row + min(line.rows - 1, range.lowerBound * line.rows / max(1, text.count))))
             }
         }
+        return found
     }
 
     /// The columns of each match in rows that make up one line, by row.
@@ -88,10 +114,8 @@ public struct TextSearch: Sendable {
             let end = rows[row].wraps ? rows[row].cells.count : rows[row].textEnd
             for column in 0..<end where rows[row].cells[column].width != .tail {
                 let value = rows[row].cells[column].scalar
-                for scalar in Folding.fold(value == 0 ? " " : Unicode.Scalar(value) ?? " ") {
-                    text.append(scalar)
-                    places.append((row, column))
-                }
+                Folding.fold(value == 0 ? " " : Unicode.Scalar(value) ?? " ", into: &text)
+                while places.count < text.count { places.append((row, column)) }
             }
         }
         return ranges(in: text).map { range in

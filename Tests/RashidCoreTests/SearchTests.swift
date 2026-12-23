@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import RashidCore
 
 @Suite struct SearchTests {
@@ -58,5 +59,25 @@ import Testing
         #expect(path("Sources/App.swift:12:5: error", at: "App") == "Sources/App.swift")
         #expect(path("in (README.md).", at: "README") == "README.md")
         #expect(path("مستندات/ملف.txt", at: "ملف") == "مستندات/ملف.txt")
+    }
+
+    @Test func otherArabicScriptsAndDigitsAreOne() {
+        #expect(count("علی", in: "علي") == 1 && count("كتاب", in: "کتاب") == 1)
+        #expect(count("250", in: "السعر ٢٥٠") == 1 && count("۲۵۰", in: "٢٥٠ 250") == 2)
+    }
+
+    @Test func onlyInertTextOpensInItsApp() {
+        let inert = ["txt", "md", "swift", "json", "yaml", "csv", "log"], active = ["sh", "command", "html", "xhtml", "svg", "xml", "mobileconfig", "plist", "py"]
+        for name in inert { #expect(UTType(filenameExtension: name).map(LinkSafety.isInert) == true, "\(name)") }
+        for name in active { #expect(UTType(filenameExtension: name).map(LinkSafety.isInert) != true, "\(name)") }
+    }
+
+    @Test func aCacheForgetsWhatIsNotUsed() {
+        var cache = BoundedCache<Int, Int>(limit: 10)
+        for number in 0..<1000 {
+            cache[number] = number
+            #expect(cache[0] == 0)
+        }
+        #expect(cache.count <= 20 && cache[500] == nil && cache[999] == 999)
     }
 }

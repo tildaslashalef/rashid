@@ -18,6 +18,12 @@ enum Script {
             || (0xFB50...0xFDFF).contains(scalar) || (0xFE70...0xFEFC).contains(scalar)
     }
 
+    /// The digits of Arabic, and of Persian and Urdu.
+    static func isArabicDigit(_ scalar: UInt32) -> Bool { (0x0660...0x0669).contains(scalar) || (0x06F0...0x06F9).contains(scalar) }
+
+    /// The marks inside a number in those digits, for fractions and thousands.
+    static func isArabicSeparator(_ scalar: UInt32) -> Bool { scalar == 0x066B || scalar == 0x066C }
+
     /// Tashkeel, hamza above and below, dagger alef and Quranic signs.
     static func isMark(_ scalar: UInt32) -> Bool { Int(SBCodepointGetBidiType(scalar)) == SBBidiTypeNSM }
 

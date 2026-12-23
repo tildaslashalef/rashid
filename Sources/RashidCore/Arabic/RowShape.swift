@@ -60,7 +60,7 @@ public struct RowShape {
     // MARK: Running text
 
     private enum Piece {
-        case word(Word)
+        case word(Word, columns: ClosedRange<Int>)
         /// A character, or a space, with its width.
         case cell(place: Int, count: Int, width: CGFloat)
         case gap(place: Int)
@@ -70,6 +70,11 @@ public struct RowShape {
     private mutating func set(_ flow: RowOrder.Flow, cells: [Cell], fonts: Fonts, joinsPrevious: Bool, joinsNext: Bool) {
         let logical = order.logical, unit = fonts.cell.width
         func isArabic(_ place: Int) -> Bool { flow.places.contains(place) && order.isRightToLeft(logical[place]) }
+        func isDigit(_ place: Int) -> Bool { flow.places.contains(place) && Script.isArabicDigit(cells[logical[place]].scalar) }
+        /// A separator between two digits belongs to the number.
+        func isNumber(_ place: Int) -> Bool {
+            isDigit(place) || flow.places.contains(place) && Script.isArabicSeparator(cells[logical[place]].scalar) && place > flow.places.lowerBound && isDigit(place - 1) && isDigit(place + 1)
+        }
         func isBlank(_ place: Int) -> Bool { cells[logical[place]].isBlank || cells[logical[place]].style.contains(.invisible) }
 
         var pieces: [Piece] = []
@@ -80,8 +85,8 @@ public struct RowShape {
             if isBlank(place) {
                 var end = place
                 while isArabic(end), isBlank(end) { end += 1 }
-                if previousIsWord, end > place, isArabic(end) {
-                    // Between two Arabic words.
+                if previousIsWord, end > place, isArabic(end) || isDigit(end) {
+                    // Between two words, or a word and a number.
                     pieces += (place..<end).map { .gap(place: $0) }
                     place = end
                 } else {
@@ -90,6 +95,14 @@ public struct RowShape {
                     place += count
                     previousIsWord = false
                 }
+            } else if isDigit(place), !order.isRightToLeft(column) {
+                // Digits are read left to right, in the letters' own font.
+                var last = place
+                while isNumber(last + 1), logical[last + 1] == logical[last] + 1 { last += 1 }
+                let columns = column...logical[last]
+                pieces.append(.word(Self.word(cells[columns], isRightToLeft: false, fonts: fonts, joinsPrevious: false, joinsNext: false), columns: columns))
+                place = last + 1
+                previousIsWord = true
             } else if isArabic(place), cells[column].width == .narrow {
                 // A word: neighbours on screen that follow each other, right
                 // to left, in the text.
@@ -97,8 +110,8 @@ public struct RowShape {
                 while isArabic(last + 1), logical[last + 1] == logical[last] - 1, order.levels[logical[last + 1]] == order.levels[column],
                       !isBlank(last + 1), cells[logical[last + 1]].width == .narrow { last += 1 }
                 let columns = logical[last]...column
-                pieces.append(.word(Word(columns, cells: cells, fonts: fonts, joinsPrevious: joinsPrevious && columns.lowerBound == 0,
-                                         joinsNext: joinsNext && columns.upperBound == cells.count - 1)))
+                pieces.append(.word(Self.word(cells[columns], isRightToLeft: true, fonts: fonts, joinsPrevious: joinsPrevious && columns.lowerBound == 0,
+                                              joinsNext: joinsNext && columns.upperBound == cells.count - 1), columns: columns))
                 place = last + 1
                 previousIsWord = true
             } else {
@@ -122,7 +135,7 @@ public struct RowShape {
         var words: CGFloat = 0, gaps: CGFloat = 0, rest: CGFloat = 0
         for piece in pieces {
             switch piece {
-            case .word(let word): words += word.width
+            case .word(let word, _): words += word.width
             case .gap: gaps += fonts.gap
             case .cell(_, _, let width): rest += width
             }
@@ -133,7 +146,7 @@ public struct RowShape {
         func snapped(_ value: CGFloat) -> CGFloat { (value / fonts.pixel).rounded(narrower < 1 || stretch < 1 ? .down : .toNearestOrAwayFromZero) * fonts.pixel }
         func width(_ piece: Piece) -> CGFloat {
             switch piece {
-            case .word(let word): snapped(word.width * stretch)
+            case .word(let word, _): snapped(word.width * stretch)
             case .gap: snapped(fonts.gap * narrower)
             case .cell(_, _, let width): width
             }
@@ -146,7 +159,7 @@ public struct RowShape {
         for piece in pieces {
             let end = x + width(piece)
             switch piece {
-            case .word(let word): add(word, from: x, to: end, stretch: stretch, cells: cells, fonts: fonts)
+            case .word(let word, let columns): add(word, at: columns, from: x, to: end, stretch: stretch, cells: cells)
             case .gap(let place): edges[logical[place]] = x...end
             case .cell(let place, let count, _):
                 for half in 0..<count where flow.places.contains(place + half) {
@@ -181,10 +194,9 @@ public struct RowShape {
         if BoxDrawing.covers(cell.scalar) { boxes.append(column); return }
         if cell.marks.isEmpty, let (font, glyph) = fonts.glyph(cell.scalar, style: cell.style) {
             // Most text: joined to the run before it when nothing changes.
-            if var run = glyphs.last, run.isOnGrid, run.font === font, Ink(cells[run.column]) == Ink(cell) {
-                run.glyphs.append(glyph)
-                run.positions.append(CGPoint(x: origin, y: 0))
-                glyphs[glyphs.count - 1] = run
+            if let last = glyphs.indices.last, glyphs[last].isOnGrid, glyphs[last].font === font, Ink(cells[glyphs[last].column]) == Ink(cell) {
+                glyphs[last].glyphs.append(glyph)
+                glyphs[last].positions.append(CGPoint(x: origin, y: 0))
             } else {
                 glyphs.append(Glyphs(font: font, glyphs: [glyph], positions: [CGPoint(x: origin, y: 0)], origin: 0, column: column, isOnGrid: true))
             }
@@ -197,59 +209,82 @@ public struct RowShape {
         }
     }
 
-    // MARK: Right to left
+    // MARK: Words
 
-    /// A right-to-left word, shaped whole so that its letters join.
-    private struct Word {
-        var columns: ClosedRange<Int>
-        var line: CTLine
-        var runs: [Run]
-        var width: CGFloat
-        /// The column each UTF-16 unit belongs to.
-        var owners: [Int] = []
-        var start: Int
+    /// A word set whole, so that its letters join, or a number in the digits
+    /// of Arabic or Persian. It doesn't know where it is or its colours, so
+    /// the same one serves wherever it comes up (Fonts.words).
+    final class Word {
+        let isRightToLeft: Bool
+        let line: CTLine
+        private(set) var runs: [Run]
+        let width: CGFloat
+        /// The cell of the word each UTF-16 unit belongs to.
+        let owners: [Int]
+        let start: Int
 
-        init(_ columns: ClosedRange<Int>, cells: [Cell], fonts: Fonts, joinsPrevious: Bool, joinsNext: Bool) {
-            self.columns = columns
+        fileprivate init(_ cells: ArraySlice<Cell>, isRightToLeft: Bool, fonts: Fonts, joinsPrevious: Bool, joinsNext: Bool) {
+            self.isRightToLeft = isRightToLeft
             let text = NSMutableAttributedString()
             var owners: [Int] = []
-            func append(_ string: String, font: CTFont, column: Int) {
+            // The order is settled already: read all of it one way.
+            let direction = Int((isRightToLeft ? CTWritingDirection.rightToLeft : .leftToRight).rawValue) | kCTWritingDirectionOverride
+            func append(_ string: String, font: CTFont, owner: Int) {
                 text.append(NSAttributedString(string: string, attributes: [
                     NSAttributedString.Key(kCTFontAttributeName as String): font,
                     NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-                    // The order is settled already: read all of it right to left.
-                    NSAttributedString.Key(kCTWritingDirectionAttributeName as String): [Int(CTWritingDirection.rightToLeft.rawValue) | kCTWritingDirectionOverride],
+                    NSAttributedString.Key(kCTWritingDirectionAttributeName as String): [direction],
                 ]))
-                owners += Array(repeating: column, count: string.utf16.count)
+                owners += Array(repeating: owner, count: string.utf16.count)
             }
             // Letters keep their joined forms across a wrap in the middle of a word.
             let joiner = "\u{200D}"
-            if joinsPrevious { append(joiner, font: fonts.arabicFace([]), column: columns.lowerBound) }
-            for column in columns {
-                let cell = cells[column]
-                append(RowShape.string(cell), font: Script.isArabic(cell.scalar) ? fonts.arabicFace(cell.style) : fonts.face(cell.style), column: column)
+            if joinsPrevious { append(joiner, font: fonts.arabicFace([]), owner: 0) }
+            for (owner, cell) in cells.enumerated() {
+                append(RowShape.string(cell), font: Script.mayBeRightToLeft(cell.scalar) ? fonts.arabicFace(cell.style) : fonts.face(cell.style), owner: owner)
             }
-            if joinsNext { append(joiner, font: fonts.arabicFace([]), column: columns.upperBound) }
+            if joinsNext { append(joiner, font: fonts.arabicFace([]), owner: cells.count - 1) }
             self.owners = owners
             start = joinsPrevious ? 1 : 0
             line = CTLineCreateWithAttributedString(text)
             width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
             runs = RowShape.runs(of: line)
-            if columns.contains(where: { !cells[$0].marks.isEmpty }) { RowShape.settleMarks(in: &runs, text: text.string as NSString, gap: fonts.size * 0.05) }
+            if cells.contains(where: { !$0.marks.isEmpty }) { RowShape.settleMarks(in: &runs, text: text.string as NSString, gap: fonts.size * 0.05) }
+        }
+
+        /// Everything that decides how it looks.
+        fileprivate static func key(_ cells: ArraySlice<Cell>, isRightToLeft: Bool, joinsPrevious: Bool, joinsNext: Bool) -> [UInt32] {
+            var key: [UInt32] = []
+            key.reserveCapacity(cells.count * 2 + 1)
+            key.append((isRightToLeft ? 1 : 0) | (joinsPrevious ? 2 : 0) | (joinsNext ? 4 : 0))
+            for cell in cells {
+                key.append(cell.scalar | (cell.style.contains(.bold) ? 1 << 31 : 0) | (cell.style.contains(.italic) ? 1 << 30 : 0))
+                key += cell.marks
+                key.append(0)
+            }
+            return key
         }
     }
 
-    private mutating func add(_ word: Word, from left: CGFloat, to right: CGFloat, stretch: CGFloat, cells: [Cell], fonts: Fonts) {
-        let owners = word.owners
+    private static func word(_ cells: ArraySlice<Cell>, isRightToLeft: Bool, fonts: Fonts, joinsPrevious: Bool, joinsNext: Bool) -> Word {
+        let key = Word.key(cells, isRightToLeft: isRightToLeft, joinsPrevious: joinsPrevious, joinsNext: joinsNext)
+        if let known = fonts.words[key] { return known }
+        let made = Word(cells, isRightToLeft: isRightToLeft, fonts: fonts, joinsPrevious: joinsPrevious, joinsNext: joinsNext)
+        fonts.words[key] = made
+        return made
+    }
+
+    private mutating func add(_ word: Word, at columns: ClosedRange<Int>, from left: CGFloat, to right: CGFloat, stretch: CGFloat, cells: [Cell]) {
+        func owner(_ index: Int) -> Int { columns.lowerBound + word.owners[min(index, word.owners.count - 1)] }
         for run in word.runs {
             // Split where the colour changes; the letters stay joined.
             var start = 0
             while start < run.glyphs.count {
-                let owner = owners[min(run.indices[start], owners.count - 1)]
+                let first = owner(run.indices[start])
                 var end = start + 1
-                while end < run.glyphs.count, Ink(cells[owners[min(run.indices[end], owners.count - 1)]]) == Ink(cells[owner]) { end += 1 }
+                while end < run.glyphs.count, Ink(cells[owner(run.indices[end])]) == Ink(cells[first]) { end += 1 }
                 glyphs.append(Glyphs(font: run.font, glyphs: Array(run.glyphs[start..<end]), positions: Array(run.positions[start..<end]),
-                                     origin: left, stretch: stretch, column: owner))
+                                     origin: left, stretch: stretch, column: first))
                 start = end
             }
         }
@@ -257,7 +292,7 @@ public struct RowShape {
         // Where each letter's edges are, from the carets Core Text gives.
         // It shares a ligature such as lam-alef between its letters.
         var unit = word.start
-        for column in word.columns {
+        for column in columns {
             let length = Self.string(cells[column]).utf16.count
             let one = left + CTLineGetOffsetForStringIndex(word.line, unit, nil) * stretch
             let other = left + CTLineGetOffsetForStringIndex(word.line, unit + length, nil) * stretch
@@ -265,8 +300,9 @@ public struct RowShape {
             unit += length
         }
         // The ends of the word are the ends of its letters.
-        edges[word.columns.lowerBound] = min(edges[word.columns.lowerBound].lowerBound, right)...right
-        edges[word.columns.upperBound] = left...max(left, edges[word.columns.upperBound].upperBound)
+        let (atLeft, atRight) = word.isRightToLeft ? (columns.upperBound, columns.lowerBound) : (columns.lowerBound, columns.upperBound)
+        edges[atRight] = min(edges[atRight].lowerBound, right)...right
+        edges[atLeft] = left...max(left, edges[atLeft].upperBound)
     }
 
     /// Brings marks back to their letter. SF Arabic puts some beside it: the

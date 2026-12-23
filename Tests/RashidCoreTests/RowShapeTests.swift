@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import Testing
 @testable import RashidCore
@@ -98,5 +99,27 @@ import Testing
         let (_, shape) = shape("ab مرحبا cd")
         #expect(shape.spans(0...5).count == 2)
         #expect(shape.spans(3...7).count == 1)
+    }
+
+    /// They were drawn small and thin, from another font than the letters.
+    @Test(arguments: ["والسعر ٢٥٠", "قیمت ۱۲۳۴ تومان", "النسبة ٣٫٥ والمجموع ١٬٢٥٠"])
+    func arabicDigitsLookLikeTheLetters(text: String) {
+        let (row, shape) = shape(text)
+        let names = Set(shape.glyphs.map { CTFontCopyPostScriptName($0.font) as String })
+        #expect(names.count == 1, "\(names)")
+        #expect(shape.glyphs.allSatisfy { CTFontGetSize($0.font) == fonts.size * fonts.choice.arabicScale })
+        let gaps = (0..<row.textEnd).filter { row.cells[$0].isBlank }.map { shape.edges[$0].upperBound - shape.edges[$0].lowerBound }
+        #expect(gaps.allSatisfy { abs($0 - fonts.gap) < 0.01 }, "\(gaps)")
+        // A number is read from left to right.
+        let digits = (0..<row.textEnd).filter { Script.isArabicDigit(row.cells[$0].scalar) }
+        for (one, next) in zip(digits, digits.dropFirst()) where next == one + 1 {
+            #expect(abs(shape.edges[one].upperBound - shape.edges[next].lowerBound) < 0.01)
+        }
+    }
+
+    @Test func aNumberAloneIsSetToo() {
+        let (_, shape) = shape("٢٥٠")
+        #expect(shape.edges[0].lowerBound == 0 && shape.edges[1].lowerBound == shape.edges[0].upperBound)
+        #expect(shape.glyphs.allSatisfy { CTFontGetSize($0.font) == fonts.size * fonts.choice.arabicScale })
     }
 }
