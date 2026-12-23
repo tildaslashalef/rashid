@@ -9,7 +9,7 @@ import RashidCore
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// typed TEXT (as on a US keyboard), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
-/// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, focus (print what they name), window
+/// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main, about, news or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
     private static let script: String? = {
@@ -159,7 +159,7 @@ enum Development {
         case "draw":
             // For a locked screen: the window's own drawing, without the glass.
             let words = value.split(separator: " ").map(String.init)
-            guard words.count == 2, let view = (words[1] == "settings" ? SettingsWindow.window : window)?.contentView,
+            guard words.count == 2, let view = (words[1] == "settings" ? SettingsWindow.window : AppWindows.windows[words[1]] ?? window)?.contentView,
                   let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.effectiveAppearance.performAsCurrentDrawingAppearance {
                 NSGraphicsContext.saveGraphicsState()
@@ -192,7 +192,7 @@ enum Development {
             fflush(stdout)
         case "screen": print(app.current?.workspace.active?.session.allText ?? ""); fflush(stdout)
         case "window":
-            print("window", (value == "settings" ? SettingsWindow.window : window)?.windowNumber ?? 0)
+            print("window", (value == "settings" ? SettingsWindow.window : AppWindows.windows[value] ?? window)?.windowNumber ?? 0)
             fflush(stdout)
         case "quit":
             // A sheet would keep the app from going.

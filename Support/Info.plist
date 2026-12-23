@@ -78,5 +78,7 @@
 	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>RashidTerminalVersion</key>
+	<string>__TERMINAL__</string>
 </dict>
 </plist>

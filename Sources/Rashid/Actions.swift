@@ -73,7 +73,7 @@ enum Action: String, CaseIterable, Identifiable {
     case markLine, previousMark, nextMark
     case biggerText, smallerText, actualSize
     case retypeWord, readingView, textDirection, inspector
-    case theme, settings, commands
+    case theme, settings, commands, whatsNew, about
 
     enum Group: String, CaseIterable { case panes = "Panes", tabs = "Tabs", window = "Window", text = "Text", arabic = "Arabic text", app = "App" }
 
@@ -138,6 +138,8 @@ enum Action: String, CaseIterable, Identifiable {
         case .theme: (.app, "Theme…", "")
         case .settings: (.app, "Settings", "cmd+,")
         case .commands: (.app, "Commands", "shift+cmd+p")
+        case .whatsNew: (.app, "What's New", "")
+        case .about: (.app, "About Rashid", "")
         }
     }
 

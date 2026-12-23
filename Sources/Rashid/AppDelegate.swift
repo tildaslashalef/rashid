@@ -226,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = (item.representedObject as? String).flatMap(Action.init(rawValue:)) else { return true }
         switch action {
-        case .newWindow, .quickTerminal, .settings, .biggerText, .smallerText, .actualSize: return true
+        case .newWindow, .quickTerminal, .settings, .about, .whatsNew, .biggerText, .smallerText, .actualSize: return true
         case .undoClose: return current?.workspace.canUndoClose ?? false
         case .typeInAll:
             item.state = current?.workspace.selected?.typesInAll == true ? .on : .off
@@ -244,6 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch action {
         case .newWindow: newWindow(); return
         case .quickTerminal: QuickTerminal.shared.toggle(); return
+        case .about: AppWindows.showAbout(); return
+        case .whatsNew: AppWindows.showNews(); return
         case .settings: SettingsWindow.toggle(); return
         case .goToActivity: goToActivity(); return
         case .biggerText: settings.fontSize = min(settings.fontSize + 1, Settings.fontSizes.upperBound); return
