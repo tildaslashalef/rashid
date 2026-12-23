@@ -87,6 +87,15 @@ them. Only `scripts/bundle.sh --release` makes a bundle that uses the Mac's
 own places; `scripts/dmg.sh` refuses anything else. `make install` replaces
 the user's own Rashid: only when they ask.
 
+## Performance
+
+`make perf` times what a person feels (`Sources/RashidBench`, never in the
+app): reading big logs and JSON, a screen of Arabic, finding a word in 100,000
+lines, memory. After a change to the session, the Arabic layer or the drawing,
+compare with the commit before it: `make perf ARGS="--against HEAD~1"`. It is
+not in `make check`: numbers from another Mac or another day say nothing. The
+files it reads are made by it and stay in `build/perf`.
+
 ## Testing it yourself
 
 A development build can be driven from a file, without the keyboard and

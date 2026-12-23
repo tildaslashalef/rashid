@@ -68,8 +68,10 @@ now="$perf/now.txt" past="$perf/before.txt"
 : > "$past"
 for ((round = 1; round <= rounds; round++)); do
     echo "round $round of $rounds" >&2
+    # Whichever goes first in a round is a little slower.
+    if [[ -n "$old" ]] && ((round % 2 == 0)); then "$old" measure "$data" >> "$past"; fi
     "$bench" measure "$data" >> "$now"
-    if [[ -n "$old" ]]; then "$old" measure "$data" >> "$past"; fi
+    if [[ -n "$old" ]] && ((round % 2 == 1)); then "$old" measure "$data" >> "$past"; fi
 done
 
 if [[ "$app" == true ]]; then
