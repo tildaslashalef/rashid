@@ -20,6 +20,8 @@ public struct KeyPress: Sendable {
     public var isRepeat: Bool
     /// The character the key types on its own in the current layout.
     public var plain: UInt32
+    /// Option is the Alt key of other keyboards, and types nothing itself.
+    public var optionIsAlt = false
 
     public init(code: UInt16, modifiers: KeyModifiers = [], text: String = "", isRepeat: Bool = false, plain: UInt32 = 0) {
         self.code = code

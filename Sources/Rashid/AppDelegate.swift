@@ -62,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func followSettings() {
         withObservationTracking {
             let settings = Settings.shared
-            _ = (settings.appearance, settings.fontSize, settings.arabicScale, settings.cursorShape, settings.direction, settings.arrowsFollowScreen, settings.keepsTextReadable, settings.shortcuts)
+            _ = (settings.appearance, settings.font, settings.cursor, settings.optionKey, settings.direction, settings.arabicStart, settings.arrowsFollowScreen, settings.shortcuts)
+            _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.isDisplayP3, settings.hasThickStrokes)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 NSApp.appearance = Settings.shared.nsAppearance
@@ -121,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .settings: SettingsWindow.toggle(); return
         case .biggerText: settings.fontSize = min(settings.fontSize + 1, Settings.fontSizes.upperBound); return
         case .smallerText: settings.fontSize = max(settings.fontSize - 1, Settings.fontSizes.lowerBound); return
-        case .actualSize: settings.fontSize = 13; return
+        case .actualSize: settings.fontSize = Settings.usualFontSize; return
         case .copy: send(#selector(TerminalView.copy(_:)), window); return
         case .paste: send(#selector(TerminalView.paste(_:)), window); return
         case .selectAll: send(#selector(NSResponder.selectAll(_:)), window); return

@@ -44,11 +44,15 @@ Arabic: the interface is English, left to right; the content is any mix.
 - `LineOrder` joins wrapped rows, keeps columns apart (box rules, ` | `, two
   or more spaces), separates the prompt from the input (OSC 133; the session
   marks the input itself for shells that don't), and leaves markers and line
-  numbers at the left.
+  numbers at the left. A text alone between vertical rules, such as an input in
+  a box, has its own direction.
 - An input keeps one place after its last letter, so the text stays still
   while the cursor moves through it. The cursor after the text goes where the
   next letter will.
-- `RowShape` shapes whole words with Core Text and fits them to their cells.
+- `RowShape` sets a part with Arabic as running text: whole words shaped with
+  Core Text, one letter size, even gaps. Words are never fitted to their cells
+  one by one; that made some wide and some narrow. Only a row too full for its
+  text is narrowed, and all of it alike. Everything else sits on the grid.
   `settleMarks` moves back the marks SF Arabic puts beside their letter.
 - Programs that shape Arabic themselves send presentation forms; the session
   turns them back into letters (`Script`).

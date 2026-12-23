@@ -59,6 +59,8 @@ enum Script {
         return type == SBBidiTypeEN || type == SBBidiTypeAN
     }
 
+    static func isMarkOfDirection(_ scalar: UInt32) -> Bool { scalar == 0x200E || scalar == 0x200F }
+
     /// A vertical line that separates columns: the box-drawing ones.
     static func isColumnRule(_ scalar: UInt32) -> Bool {
         switch scalar {

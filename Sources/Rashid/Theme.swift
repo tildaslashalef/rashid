@@ -72,14 +72,20 @@ struct Theme: Equatable {
             OKLCH(0.48, 0.014, 235), OKLCH(0.52, 0.19, 25), OKLCH(0.48, 0.12, 155), OKLCH(0.51, 0.11, 70),
             OKLCH(0.50, 0.15, 255), OKLCH(0.52, 0.17, 320), OKLCH(0.50, 0.10, 215), OKLCH(0.38, 0.012, 235),
         ]
-        return Palette(
+        let settings = Settings.shared
+        var palette = Palette(
             foreground: (isDark ? OKLCH(0.92, 0.006, 225) : OKLCH(0.23, 0.014, 235)).rgb,
             background: (isDark ? OKLCH(0.150, 0.012, 245) : OKLCH(0.992, 0.002, 225)).rgb,
             cursor: (isDark ? OKLCH(0.81, 0.095, 205) : OKLCH(0.45, 0.095, 215)).rgb,
             selection: (isDark ? OKLCH(0.78, 0.095, 205) : OKLCH(0.55, 0.095, 215)).rgb,
             selectionOpacity: isDark ? 0.30 : 0.24,
             ansi: colors.map(\.rgb),
-            minimumContrast: Settings.shared.keepsTextReadable ? 3 : 1)
+            minimumContrast: settings.keepsTextReadable ? 3 : 1)
+        palette.usesOnlyItsColors = settings.usesOnlyThemeColors
+        palette.boldIsBright = settings.boldIsBright
+        palette.isDisplayP3 = settings.isDisplayP3
+        palette.hasThickStrokes = settings.hasThickStrokes
+        return palette
     }
 }
 

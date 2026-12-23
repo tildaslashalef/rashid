@@ -14,6 +14,14 @@ public struct Palette: Equatable, Sendable {
     /// Text with less contrast than this against what is behind it is drawn
     /// darker or lighter. 1 leaves every colour as the program set it.
     public var minimumContrast: Double
+    /// Text in other colours takes the nearest of the theme's.
+    public var usesOnlyItsColors = false
+    /// Bold text in one of the first eight colours takes the bright one.
+    public var boldIsBright = false
+    /// Colours are read as Display P3, which makes them more vivid.
+    public var isDisplayP3 = false
+    /// Text is drawn with slightly heavier strokes.
+    public var hasThickStrokes = false
 
     public init(foreground: RGB, background: RGB, cursor: RGB, selection: RGB, selectionOpacity: Double, ansi: [RGB], minimumContrast: Double = 1) {
         self.foreground = foreground
@@ -26,16 +34,27 @@ public struct Palette: Equatable, Sendable {
     }
 }
 
+extension Palette {
+    func nearest(to color: RGB) -> RGB {
+        func distance(_ other: RGB) -> Int {
+            let r = Int(color.r) - Int(other.r), g = Int(color.g) - Int(other.g), b = Int(color.b) - Int(other.b)
+            return 2 * r * r + 4 * g * g + 3 * b * b
+        }
+        return (ansi + [foreground]).min { distance($0) < distance($1) } ?? color
+    }
+}
+
 /// Draws one row into a context whose y grows downwards.
 public struct RowPainter {
     let fonts: Fonts
     public let palette: Palette
-    private let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    private let space: CGColorSpace
     private let contrast: Contrast
 
     public init(fonts: Fonts, palette: Palette) {
         self.fonts = fonts
         self.palette = palette
+        space = CGColorSpace(name: palette.isDisplayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
         contrast = Contrast(minimum: palette.minimumContrast, towards: palette.foreground)
     }
 
@@ -70,6 +89,10 @@ public struct RowPainter {
 
     private func ink(_ cell: Cell) -> CGColor {
         var rgb = cell.style.contains(.inverse) ? cell.background ?? palette.background : cell.foreground ?? palette.foreground
+        if !cell.style.contains(.inverse), let own = cell.foreground {
+            if palette.usesOnlyItsColors { rgb = palette.nearest(to: own) }
+            if palette.boldIsBright, cell.style.contains(.bold), palette.ansi.count >= 16, let index = palette.ansi.prefix(8).firstIndex(of: rgb) { rgb = palette.ansi[index + 8] }
+        }
         // Shapes, and the symbols of prompts, often take the colour of what
         // is beside them on purpose.
         if !BoxDrawing.covers(cell.scalar), !(0xE000...0xF8FF).contains(cell.scalar) { rgb = contrast.readable(rgb, on: fill(cell) ?? palette.background) }
@@ -81,6 +104,11 @@ public struct RowPainter {
     }
 
     private func drawBackgrounds(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+        for (range, column) in shape.leftovers {
+            guard let rgb = fill(row.cells[column]) else { continue }
+            context.setFillColor(color(rgb))
+            context.fill(CGRect(x: range.lowerBound, y: top, width: range.upperBound - range.lowerBound, height: fonts.cell.height))
+        }
         var place = 0
         let logical = shape.order.logical
         while place < logical.count {
@@ -98,6 +126,10 @@ public struct RowPainter {
     }
 
     private func drawGlyphs(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+        context.setShouldSmoothFonts(palette.hasThickStrokes)
+        // Letters go where their widths put them, not on whole pixels.
+        context.setAllowsFontSubpixelPositioning(true)
+        context.setShouldSubpixelPositionFonts(true)
         for run in shape.glyphs {
             context.saveGState()
             // Glyphs are drawn upright, with y growing upwards.

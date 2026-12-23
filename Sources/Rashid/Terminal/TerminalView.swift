@@ -31,7 +31,13 @@ final class TerminalView: NSView {
     private var lastRefresh = ContinuousClock.now
 
     var direction: TextDirection { didSet { if direction != oldValue { relayout() } } }
+    /// Lines of Arabic start at the right edge.
+    var arabicAtRight = false { didSet { if arabicAtRight != oldValue { relayout() } } }
     var arrowsFollowScreen = true
+    var optionKey = OptionKey.automatic
+    var cursorStyle = CursorStyle() { didSet { if cursorStyle != oldValue { needsDisplay = true; restartBlink() } } }
+    private var blinkTimer: Timer?
+    private var isBlinkedOff = false
     /// Clicks choose a line for the inspector.
     var isInspecting = false
     var inspectedRow: Int? { didSet { if inspectedRow != oldValue { needsDisplay = true } } }
@@ -46,10 +52,10 @@ final class TerminalView: NSView {
     private var scrollRemainder: CGFloat = 0
     private var reportsDrag = false
 
-    init(session: TerminalSession, fontSize: CGFloat, arabicScale: CGFloat, direction: TextDirection, palette: Palette) {
+    init(session: TerminalSession, font: FontChoice, direction: TextDirection, palette: Palette) {
         self.session = session
         self.direction = direction
-        fonts = Fonts(size: fontSize, arabicScale: arabicScale, backingScale: NSScreen.main?.backingScaleFactor ?? 2)
+        fonts = Fonts(font, backingScale: NSScreen.main?.backingScaleFactor ?? 2)
         painter = RowPainter(fonts: fonts, palette: palette)
         super.init(frame: .zero)
         wantsLayer = true
@@ -79,10 +85,10 @@ final class TerminalView: NSView {
         }
     }
 
-    func setFont(size: CGFloat, arabicScale: CGFloat) {
+    func setFont(_ choice: FontChoice) {
         let scale = window?.backingScaleFactor ?? 1 / fonts.pixel
-        guard size != fonts.size || arabicScale != fonts.arabicScale || abs(1 / scale - fonts.pixel) > 0.001 else { return }
-        fonts = Fonts(size: size, arabicScale: arabicScale, backingScale: scale)
+        guard choice != fonts.choice || abs(1 / scale - fonts.pixel) > 0.001 else { return }
+        fonts = Fonts(choice, backingScale: scale)
         painter = RowPainter(fonts: fonts, palette: painter.palette)
         relayout()
         fitGrid()
@@ -90,7 +96,7 @@ final class TerminalView: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        setFont(size: fonts.size, arabicScale: fonts.arabicScale)
+        setFont(fonts.choice)
     }
 
     override func setFrameSize(_ size: NSSize) {
@@ -136,7 +142,7 @@ final class TerminalView: NSView {
     }
 
     private func show(_ new: Screen) {
-        let newOrders = LineOrder.order(new, direction: direction)
+        let newOrders = LineOrder.order(new, direction: direction, arabicAtRight: arabicAtRight)
         let old = screen, oldOrders = orders
         let same = old.columns == new.columns && old.rows.count == new.rows.count && old.above == new.above && shapes.count == new.rows.count
             && oldOrders.count == newOrders.count
@@ -152,6 +158,8 @@ final class TerminalView: NSView {
         }
         if old.cursor != new.cursor {
             changed += [old.cursor?.row, new.cursor?.row].compactMap { $0 }
+            // It shows while it moves.
+            restartBlink()
         }
         screen = new
         orders = newOrders
@@ -159,7 +167,7 @@ final class TerminalView: NSView {
         guard same else { needsDisplay = true; return }
         for row in changed where row >= new.above {
             // Marks reach into the row above.
-            setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -TerminalMetrics.reach))
+            setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -fonts.reach))
         }
     }
 
@@ -203,6 +211,12 @@ final class TerminalView: NSView {
             let tail = shape.edges[cursor.column + 1]
             edge = min(edge.lowerBound, tail.lowerBound)...max(edge.upperBound, tail.upperBound)
         }
+        // An empty cell beside running text can be wider than the others.
+        if edge.upperBound - edge.lowerBound > fonts.cell.width * 1.1, screen.rows[cursor.row].cells[cursor.column].isBlank {
+            let place = CGFloat(shape.order.visual[cursor.column]) * fonts.cell.width
+            edge = max(edge.lowerBound, min(place, edge.upperBound - fonts.cell.width))...edge.upperBound
+            edge = edge.lowerBound...min(edge.upperBound, edge.lowerBound + fonts.cell.width)
+        }
         let row = rect(ofRow: cursor.row)
         return CGRect(x: Self.inset.left + edge.lowerBound, y: row.minY, width: edge.upperBound - edge.lowerBound, height: row.height)
     }
@@ -236,31 +250,27 @@ final class TerminalView: NSView {
 
     private func drawCursor(_ context: CGContext, origin: CGFloat) {
         guard let cursor = screen.cursor, cursor.visible, marked.length == 0, let place = cursorRect else { return }
-        let rect = place.offsetBy(dx: -origin, dy: 0)
-        let color = painter.color(palette.cursor)
-        context.setFillColor(color)
-        let body = rect.insetBy(dx: 0, dy: 2)
-        guard isActive, cursor.shape != .hollow else {
-            context.setStrokeColor(painter.color(palette.foreground, opacity: 0.6))
-            context.setLineWidth(1)
-            let box = CGPath(roundedRect: body.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 1.5, cornerHeight: 1.5, transform: nil)
-            context.addPath(box)
-            context.strokePath()
-            return
+        if isActive, isBlinkedOff { return }
+        cursorStyle.draw(isActive ? cursor.shape : .hollow, in: place.offsetBy(dx: -origin, dy: 0), isRightToLeft: orders[cursor.row].isRightToLeft(cursor.column),
+                         isEmpty: screen.rows[cursor.row].cells[cursor.column].isBlank, painter: painter, context: context)
+    }
+
+    private func restartBlink() {
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        isBlinkedOff = false
+        guard let interval = cursorStyle.blink.interval, isActive else { return }
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.blink() }
         }
-        switch cursor.shape {
-        case .bar:
-            // The edge the next letter goes in at: the right one in Arabic.
-            let isRightToLeft = orders[cursor.row].isRightToLeft(cursor.column)
-            context.fill(CGRect(x: isRightToLeft ? rect.maxX - 2 : rect.minX, y: body.minY, width: 2, height: body.height))
-        case .underline:
-            context.fill(CGRect(x: rect.minX, y: rect.maxY - 3, width: rect.width, height: 2))
-        case .block, .hollow:
-            let isEmpty = screen.rows[cursor.row].cells[cursor.column].isBlank
-            context.setFillColor(painter.color(palette.cursor, opacity: isEmpty ? 1 : 0.45))
-            context.addPath(CGPath(roundedRect: body, cornerWidth: min(1.5, body.width / 2), cornerHeight: 1.5, transform: nil))
-            context.fillPath()
-        }
+        RunLoop.main.add(timer, forMode: .common)
+        blinkTimer = timer
+    }
+
+    private func blink() {
+        guard isActive, window != nil else { restartBlink(); return }
+        isBlinkedOff.toggle()
+        if let rect = cursorRect { setNeedsDisplay(rect.insetBy(dx: -2, dy: 0)) }
     }
 
     /// Text an input method is still working on, over the cursor.
@@ -268,7 +278,7 @@ final class TerminalView: NSView {
         guard marked.length > 0, let cursor = cursorRect else { return }
         let text = NSMutableAttributedString(attributedString: marked)
         text.setAttributes([
-            .font: NSFont.monospacedSystemFont(ofSize: fonts.size, weight: .regular),
+            .font: fonts.plain,
             .foregroundColor: NSColor(cgColor: painter.color(palette.foreground)) ?? .labelColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
         ], range: NSRange(location: 0, length: text.length))
@@ -296,6 +306,8 @@ final class TerminalView: NSView {
     override func becomeFirstResponder() -> Bool {
         session.focus(true)
         needsDisplay = true
+        // Once it is the window's first responder.
+        DispatchQueue.main.async { [weak self] in self?.restartBlink() }
         delegate?.terminalViewDidFocus(self)
         return true
     }
@@ -310,17 +322,18 @@ final class TerminalView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
-        guard let window else { return }
+        guard let window else { blinkTimer?.invalidate(); return }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowFocusChanged), name: name, object: window)
         }
-        setFont(size: fonts.size, arabicScale: fonts.arabicScale)
+        setFont(fonts.choice)
         delegate?.terminalViewDidAppear(self)
     }
 
     @objc private func windowFocusChanged() {
         if window?.firstResponder === self { session.focus(window?.isKeyWindow == true) }
         needsDisplay = true
+        restartBlink()
     }
 
     // MARK: Keyboard
@@ -335,6 +348,13 @@ final class TerminalView: NSView {
         if marked.length == 0, move(key) { return }
         if modifiers.contains(.control), marked.length == 0 { session.press(key); return }
 
+        if modifiers.contains(.option), marked.length == 0, sendsAlt {
+            key.optionIsAlt = true
+            key.text = plain >= 0x20 && plain < 0xF700 ? event.characters(byApplyingModifiers: event.modifierFlags.intersection([.shift, .capsLock])) ?? "" : ""
+            session.press(key)
+            return
+        }
+
         // Input methods and dead keys get the key first. What they make of
         // it arrives in insertText and setMarkedText.
         let wasComposing = marked.length > 0
@@ -348,6 +368,17 @@ final class TerminalView: NSView {
         }
         key.text = text
         session.press(key)
+    }
+
+    /// On a US keyboard Option only types symbols; on others it types
+    /// characters that code needs, and marks in Arabic.
+    private var sendsAlt: Bool {
+        switch optionKey {
+        case .alt: true
+        case .characters: false
+        case .automatic:
+            ["com.apple.keylayout.US", "com.apple.keylayout.ABC", "com.apple.keylayout.USInternational-PC"].contains(NSTextInputContext.current?.selectedKeyboardInputSource ?? "")
+        }
     }
 
     override func doCommand(by selector: Selector) {

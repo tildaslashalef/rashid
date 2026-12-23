@@ -135,6 +135,43 @@ func mirrored(_ text: String) -> String { String(String.UnicodeScalarView(text.u
         #expect(seen([row], columns: 12)[0].trimmed == "5 " + mirrored("قبل"))
     }
 
+    /// An input in a box: the cursor comes after its last letter.
+    @Test func theCursorComesAfterTheTextInABox() {
+        let row = ScreenRow("│ > مرحبا          │", columns: 20)
+        func place(_ column: Int) -> (Int, String) {
+            let cursor = Cursor(row: 0, column: column)
+            let order = LineOrder.order(Screen(columns: 20, rows: [row], selections: [nil], cursor: cursor), direction: .automatic)[0]
+            return (order.visual[column], seen([row], columns: 20, cursor: cursor)[0])
+        }
+        #expect(place(9).0 == 4)
+        #expect(place(9).1 == "│ >  " + mirrored("مرحبا") + "         │")
+        // The text stays still when the cursor goes back into it.
+        #expect(place(8).0 == 5 && place(8).1 == place(9).1)
+        #expect(place(10).0 == 4)
+    }
+
+    @Test func aBoxHasItsOwnDirection() {
+        #expect(seen("│ > اكتب total هنا    │", columns: 30) == "│ > " + mirrored("هنا") + " total " + mirrored("اكتب") + "    │")
+        #expect(seen("│ ls مرحبا done │", columns: 30) == "│ ls " + mirrored("مرحبا") + " done │")
+        // A table's cells keep the direction of the table.
+        #expect(seen("│ ملاحظات.md │ 12 │", columns: 30) == "│ " + mirrored("ملاحظات") + ".md │ 12 │")
+    }
+
+    @Test func arabicLinesCanStartAtTheRight() {
+        func right(_ text: String, cursor: Int? = nil) -> String {
+            let row = ScreenRow(text, columns: 16)
+            let screen = Screen(columns: 16, rows: [row], selections: [nil], cursor: cursor.map { Cursor(row: 0, column: $0) })
+            let order = LineOrder.order(screen, direction: .automatic, arabicAtRight: true)[0]
+            return String(String.UnicodeScalarView(order.logical.map { Unicode.Scalar(row.cells[$0].scalar == 0 ? 0x20 : row.cells[$0].scalar)! }))
+        }
+        #expect(right("مرحبا ab.") == "       .ab " + mirrored("مرحبا"))
+        #expect(right("- مرحبا") == "         " + mirrored("مرحبا") + " -")
+        #expect(right("ab مرحبا").hasPrefix("ab "))
+        #expect(right("> مرحبا", cursor: 7).hasPrefix("> "))
+        #expect(right("a │ مرحبا").hasPrefix("a │ "))
+        #expect(right("  12 مرحبا").hasPrefix("  12 "))
+    }
+
     @Test func arrowsFollowTheScreen() {
         // Through an Arabic word in an English line and out the other side.
         #expect(walk(.right, "❯ ls نص عربي x", from: 2, count: 12) == Array(2...14))

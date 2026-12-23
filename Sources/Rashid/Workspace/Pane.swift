@@ -35,21 +35,27 @@ final class Pane: Identifiable {
         let palette = theme.palette
         session = try TerminalSession(launch: .shell(directory: directory, version: AppData.version), columns: 80, rows: 24,
                                       palette: palette, isDark: theme.isDark, scrollback: settings.scrollback)
-        view = TerminalView(session: session, fontSize: settings.fontSize, arabicScale: settings.arabicScale,
+        view = TerminalView(session: session, font: settings.font,
                             direction: settings.direction, palette: palette)
-        session.setCursorShape(settings.cursorShape)
-        view.arrowsFollowScreen = settings.arrowsFollowScreen
+        follow(settings)
         session.delegate = self
         view.delegate = self
         readFacts()
     }
 
     func apply(_ settings: Settings) {
-        view.setFont(size: settings.fontSize, arabicScale: settings.arabicScale)
-        view.arrowsFollowScreen = settings.arrowsFollowScreen
-        session.setCursorShape(settings.cursorShape)
+        view.setFont(settings.font)
+        follow(settings)
         applyDirection()
         if let theme = workspace?.theme { apply(theme) }
+    }
+
+    private func follow(_ settings: Settings) {
+        view.arrowsFollowScreen = settings.arrowsFollowScreen
+        view.arabicAtRight = settings.arabicStart == .right
+        view.optionKey = settings.optionKey
+        view.cursorStyle = settings.cursor
+        session.setCursorShape(settings.cursor.shape)
     }
 
     func apply(_ theme: Theme) {

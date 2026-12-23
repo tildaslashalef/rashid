@@ -14,7 +14,7 @@ let vocalised = [
 ]
 
 @Suite struct DiacriticsTests {
-    let fonts = Fonts(size: 13, arabicScale: 1.22, backingScale: 2)
+    let fonts = Fonts(FontChoice(), backingScale: 2)
 
     func shape(_ text: String, columns: Int = 48) -> (ScreenRow, RowShape) {
         let row = ScreenRow(text, columns: columns)
@@ -80,7 +80,7 @@ let vocalised = [
                             let middle = run.origin + (position.x + box.midX) * run.stretch
                             if shape.edges[column].contains(middle) { ink = ink.union(box) }
                             // Nothing lands outside of the word.
-                            let end = CGFloat(ScreenRow(text, columns: 48).textEnd) * fonts.cell.width
+                            let end = shape.edges[0].upperBound
                             if middle < -1 || middle > end + 1 { astray.append(text) }
                         }
                     }
@@ -133,6 +133,6 @@ let vocalised = [
                 }
             }
         }
-        #expect(above < TerminalMetrics.reach && below <= 0)
+        #expect(above < fonts.reach && below <= 0)
     }
 }

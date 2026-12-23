@@ -7,7 +7,7 @@ import RashidCore
 ///     build/Rashid.app/Contents/MacOS/Rashid --script steps.txt
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
-/// appearance light|dark, size W H, settings PAGE, hover X Y, click X Y,
+/// appearance light|dark, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// drag X Y X Y, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
@@ -53,6 +53,11 @@ enum Development {
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
         case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
         case "settings": SettingsWindow.show(SettingsPage(rawValue: value) ?? .general)
+        case "scroll":
+            func scrollers(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollers) }
+            guard let content = SettingsWindow.window?.contentView, let page = scrollers(content).max(by: { $0.frame.width < $1.frame.width }) else { return }
+            page.contentView.scroll(to: NSPoint(x: 0, y: numbers.first ?? 0))
+            page.reflectScrolledClipView(page.contentView)
         case "click", "hover":
             guard numbers.count >= 2, let window else { return }
             let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])

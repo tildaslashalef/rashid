@@ -4,12 +4,51 @@ import Testing
 @testable import RashidCore
 
 @Suite struct RowShapeTests {
-    let fonts = Fonts(size: 13, arabicScale: 1.22, backingScale: 2)
+    let fonts = Fonts(FontChoice(), backingScale: 2)
 
     func shape(_ text: String, columns: Int = 40, joinsNext: Bool = false) -> (ScreenRow, RowShape) {
         let row = ScreenRow(text, columns: columns)
         let order = LineOrder.order(Screen(columns: columns, rows: [row], selections: [nil]), direction: .automatic)[0]
         return (row, RowShape(row: row, order: order, fonts: fonts, joinsNext: joinsNext))
+    }
+
+    /// Letters used to be widened or narrowed word by word.
+    @Test func everyWordHasTheSameLetters() {
+        let (row, shape) = shape("في مصر أطول الدول الأفريقية من حيث المساحة العالم سش", columns: 80)
+        #expect(shape.glyphs.allSatisfy { $0.stretch == 1 })
+        // And the gaps between them are even.
+        let gaps = (0..<row.textEnd).filter { row.cells[$0].isBlank }.map { shape.edges[$0].upperBound - shape.edges[$0].lowerBound }
+        #expect(gaps.count == 9 && gaps.allSatisfy { abs($0 - fonts.gap) < 0.01 })
+    }
+
+    @Test func aFullRowStaysInside() {
+        // Wide letters, in as many columns as there are.
+        let text = "سش ضص سش ضص سش ضص شسش"
+        let (row, shape) = shape(text, columns: text.count)
+        for column in 0..<row.textEnd { #expect(shape.edges[column].lowerBound >= -0.01 && shape.edges[column].upperBound <= CGFloat(text.count) * fonts.cell.width + 1) }
+    }
+
+    /// So that a background goes on to the end of the row.
+    @Test func aFullRowOfNarrowLettersIsCoveredToItsEnd() {
+        let (_, shape) = shape("العالم اليوم", columns: 12)
+        #expect(shape.leftovers.count == 1)
+        #expect(shape.leftovers.first?.range.lowerBound == shape.edges[0].upperBound)
+        #expect(shape.leftovers.first?.range.upperBound == 12 * fonts.cell.width)
+    }
+
+    @Test func columnsStayOnTheGrid() {
+        let (row, shape) = shape("1 │ قهوة عربية   │ 19.95")
+        for column in row.cells.indices where [0x2502, 0x31, 0x39, 0x35].contains(row.cells[column].scalar) {
+            #expect(shape.edges[column].lowerBound == CGFloat(column) * fonts.cell.width)
+        }
+    }
+
+    @Test func atTheRightEdgeTextStartsThere() {
+        let row = ScreenRow("مرحبا يا عالم", columns: 40)
+        let order = LineOrder.order(Screen(columns: 40, rows: [row], selections: [nil]), direction: .automatic, arabicAtRight: true)[0]
+        let shape = RowShape(row: row, order: order, fonts: fonts)
+        #expect(shape.edges[0].upperBound == 40 * fonts.cell.width)
+        #expect(shape.edges[12].lowerBound > 27 * fonts.cell.width)
     }
 
     @Test func latinSitsOnTheGrid() {
@@ -19,7 +58,7 @@ import Testing
     }
 
     @Test(arguments: ["مرحبا", "السلام", "لا إله", "ريالًا", "قهوة عربية", "كل"])
-    func lettersFillTheirCellsWithoutGaps(text: String) {
+    func lettersFollowEachOtherWithoutGaps(text: String) {
         let (row, shape) = shape(text)
         let end = row.textEnd
         // Each letter ends where the next one starts, right to left.
@@ -27,7 +66,7 @@ import Testing
             #expect(abs(shape.edges[column].lowerBound - shape.edges[column + 1].upperBound) < 0.01)
             #expect(shape.edges[column].upperBound > shape.edges[column].lowerBound)
         }
-        #expect(shape.edges[0].upperBound == CGFloat(end) * fonts.cell.width)
+        #expect(shape.edges[0].upperBound > shape.edges[end - 1].lowerBound)
         #expect(shape.edges[end - 1].lowerBound == 0)
     }
 
@@ -37,11 +76,6 @@ import Testing
             let edge = shape.edges[column]
             #expect(shape.column(at: (edge.lowerBound + edge.upperBound) / 2, fonts: fonts) == column)
         }
-    }
-
-    @Test func wordsAreNotStretchedTooFar() {
-        let (_, shape) = shape("ا اا ملاحظات المشكلة")
-        #expect(shape.stretches.allSatisfy { $0 <= Fonts.widest })
     }
 
     @Test func aColourChangeInsideAWordKeepsItsJoins() {

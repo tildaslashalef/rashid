@@ -346,8 +346,12 @@ public final class TerminalSession: @unchecked Sendable {
             var modifiers = GhosttyMods(key.modifiers.rawValue)
             var text = key.text
             var plain = key.plain
-            // Control and a letter are the Latin letter at that place,
+            // Control or Alt and a letter are the Latin letter at that place,
             // whatever the layout types there.
+            if key.optionIsAlt, plain > 0x7F, plain < 0xF700, let latin = KeyCode.latin(key.code) {
+                plain = latin.unicodeScalars.first!.value
+                text = key.modifiers.contains(.shift) ? latin.uppercased() : String(latin)
+            }
             if key.modifiers.contains(.control) {
                 if plain == 0 || plain > 0x7F, let latin = KeyCode.latin(key.code) { plain = latin.unicodeScalars.first!.value }
                 text = Unicode.Scalar(plain).map { plain >= 0x20 && plain < 0xF700 ? String(Character($0)) : "" } ?? ""
@@ -358,10 +362,14 @@ public final class TerminalSession: @unchecked Sendable {
             ghostty_key_event_set_mods(event, modifiers)
             // Shift and Option made the character; the program gets the
             // character, not the keys.
-            let made: KeyModifiers = text.isEmpty || key.modifiers.contains(.control) ? [] : [.shift, .option]
+            let made: KeyModifiers = text.isEmpty || key.modifiers.contains(.control) ? [] : key.optionIsAlt ? .shift : [.shift, .option]
             ghostty_key_event_set_consumed_mods(event, GhosttyMods(key.modifiers.intersection(made).rawValue))
             ghostty_key_event_set_unshifted_codepoint(event, plain >= 0xF700 && plain <= 0xF8FF ? 0 : plain)
             ghostty_key_encoder_set_from_terminal(encoder, terminal)
+            if key.optionIsAlt {
+                var asAlt = GHOSTTY_OPTION_AS_ALT_TRUE
+                ghostty_key_encoder_set(encoder, GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &asAlt)
+            }
 
             var bytes = Array(text.utf8)
             let output: [UInt8] = bytes.withUnsafeMutableBufferPointer { buffer in

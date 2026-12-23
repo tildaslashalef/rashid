@@ -61,6 +61,18 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the echo") { harness.lines.prefix(2) == ["مرحبا", "مرحبا"] }
     }
 
+    @Test func optionCanBeAlt() async throws {
+        let harness = try Harness("/bin/cat")
+        // The terminal echoes Escape as ^[. On an Arabic layout, too.
+        var key = KeyPress(code: 11, modifiers: .option, text: "b", plain: 0x62)
+        key.optionIsAlt = true
+        harness.session.press(key)
+        key.text = "لا"
+        key.plain = 0x0644
+        harness.session.press(key)
+        try await harness.wait("the echo") { harness.lines.first == "^[b^[b" }
+    }
+
     @Test func controlWorksOnAnArabicLayout() async throws {
         let harness = try Harness("/bin/cat")
         try await Task.sleep(for: .milliseconds(100))

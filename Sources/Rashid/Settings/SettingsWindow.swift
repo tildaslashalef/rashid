@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, interface, themes, terminal, arabic, shortcuts
+    case general, interface, themes, terminal, shortcuts
 
     var id: String { rawValue }
 
@@ -12,12 +12,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: "Interface"
         case .themes: "Themes"
         case .terminal: "Terminal"
-        case .arabic: "Arabic Text"
         case .shortcuts: "Shortcuts"
         }
     }
 
-    static let groups: [[SettingsPage]] = [[.general], [.interface, .themes], [.terminal, .arabic, .shortcuts]]
+    static let groups: [[SettingsPage]] = [[.general], [.interface, .themes], [.terminal, .shortcuts]]
 
     private var colors: (OKLCH, OKLCH) {
         switch self {
@@ -25,7 +24,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: (OKLCH(0.62, 0.10, 250), OKLCH(0.46, 0.11, 255))
         case .themes: (OKLCH(0.70, 0.13, 330), OKLCH(0.52, 0.15, 310))
         case .terminal: (OKLCH(0.42, 0.05, 155), OKLCH(0.27, 0.035, 155))
-        case .arabic: (OKLCH(0.62, 0.10, 205), OKLCH(0.44, 0.085, 215))
         case .shortcuts: (OKLCH(0.55, 0.008, 240), OKLCH(0.36, 0.008, 240))
         }
     }
@@ -36,15 +34,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: "macwindow"
         case .themes: "circle.lefthalf.filled"
         case .terminal: "terminal.fill"
-        case .arabic: ""
         case .shortcuts: "command"
         }
     }
 
     var tile: some View {
-        ZStack {
-            if self == .arabic { Text("ع").font(.system(size: 13, weight: .bold)).offset(y: -2) } else { Image(systemName: symbol).font(.system(size: 11, weight: .medium)) }
-        }
+        Image(systemName: symbol).font(.system(size: 11, weight: .medium))
         .foregroundStyle(.white)
         .frame(width: 20, height: 20)
         .background(LinearGradient(colors: [colors.0.color, colors.1.color], startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 5.5))
@@ -57,8 +52,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: ["Open Rashid at login", "Ask before closing a running program", "New tabs and splits open in"]
         case .interface: ["Window glass", "Strength of inactive panes"]
         case .themes: ["Match System", "Light", "Dark"]
-        case .terminal: ["Font size", "Keep colours readable", "Cursor shape", "Lines kept above the screen"]
-        case .arabic: ["Default direction", "Left and Right follow the screen", "Size next to Latin text"]
+        case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",
+                          "Left and Right follow the screen", "Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Bold text uses bright colors",
+                          "Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape", "Option key", "Lines kept above the screen"]
         case .shortcuts: Action.allCases.map(\.title)
         }
     }
@@ -152,7 +148,6 @@ private struct SettingsView: View {
         case .interface: InterfacePage()
         case .themes: ThemesPage()
         case .terminal: TerminalPage()
-        case .arabic: ArabicPage()
         case .shortcuts: ShortcutsPage()
         }
     }

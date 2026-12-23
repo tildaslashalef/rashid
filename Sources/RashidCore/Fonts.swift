@@ -1,55 +1,70 @@
 import AppKit
 import CoreText
 
-public enum TerminalMetrics {
-    /// How far stacked marks may reach above their row, in points.
-    public static let reach: CGFloat = 5
+/// The fonts the user chose. An empty family is the system's own.
+public struct FontChoice: Equatable, Sendable {
+    public var family = ""
+    public var style = "Regular"
+    public var size: CGFloat = 13
+    /// The height of a row, by the size of the font.
+    public var lineHeight: CGFloat = 1.6
+    public var arabicFamily = ""
+    public var arabicStyle = "Regular"
+    /// How much larger Arabic letters are than Latin ones.
+    public var arabicScale: CGFloat = 1.22
+
+    public init() {}
 }
 
 /// The fonts of a terminal at one size, and the size of a cell.
 public final class Fonts {
-    /// How far a word may be widened to fill its cells. Beyond this it is
-    /// centred in them instead, so that short words don't look stretched.
-    static let widest: CGFloat = 1.34
+    /// The space between two Arabic words, in cells. A whole cell is too
+    /// wide for letters that are narrower than Latin ones.
+    static let wordGap: CGFloat = 0.66
 
+    public let choice: FontChoice
     public let size: CGFloat
-    /// How much larger Arabic letters are than Latin ones.
-    public let arabicScale: CGFloat
     public let cell: CGSize
     /// From the top of a cell.
     public let baseline: CGFloat
     /// The size of a device pixel, in points.
     public let pixel: CGFloat
+    /// How far stacked marks may reach above their row.
+    public var reach: CGFloat { (size * 0.5).rounded(.up) }
+    /// The space between two Arabic words.
+    let gap: CGFloat
 
     private let faces: [CTFont]
     private let arabicFaces: [CTFont]
     private var glyphs: [UInt64: (font: CTFont, glyph: CGGlyph)?] = [:]
 
-    public init(size: CGFloat, arabicScale: CGFloat, backingScale: CGFloat) {
-        self.size = size
-        self.arabicScale = arabicScale
-        pixel = 1 / max(1, backingScale)
-        func italic(_ font: NSFont) -> CTFont {
-            NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) as CTFont
-        }
-        let regular = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        let bold = NSFont.monospacedSystemFont(ofSize: size, weight: .semibold)
+    public init(_ choice: FontChoice, backingScale: CGFloat) {
+        self.choice = choice
+        size = choice.size
+        let pixel = 1 / max(1, backingScale)
+        self.pixel = pixel
+        let regular = FontLibrary.font(family: choice.family, style: choice.style, size: size, isFixed: true)
+        let bold = FontLibrary.bold(regular, family: choice.family, style: choice.style, isFixed: true)
+        func italic(_ font: NSFont) -> CTFont { NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) as CTFont }
         faces = [regular as CTFont, bold as CTFont, italic(regular), italic(bold)]
-        // The system font reads Arabic with SF Arabic. It has no italic.
-        let arabic = NSFont.systemFont(ofSize: size * arabicScale, weight: .regular) as CTFont
-        let arabicBold = NSFont.systemFont(ofSize: size * arabicScale, weight: .semibold) as CTFont
-        arabicFaces = [arabic, arabicBold]
+        // Arabic has no italic. The system font reads it with SF Arabic.
+        let arabic = FontLibrary.font(family: choice.arabicFamily, style: choice.arabicStyle, size: size * choice.arabicScale, isFixed: false)
+        arabicFaces = [arabic as CTFont, FontLibrary.bold(arabic, family: choice.arabicFamily, style: choice.arabicStyle, isFixed: false) as CTFont]
 
         var character: UniChar = 0x4D
         var glyph = CGGlyph()
         CTFontGetGlyphsForCharacters(faces[0], &character, &glyph, 1)
         let advance = CTFontGetAdvancesForGlyphs(faces[0], .horizontal, &glyph, nil, 1)
-        let width = (advance / pixel).rounded() * pixel
-        let height = (size * 1.62 / pixel).rounded() * pixel
-        cell = CGSize(width: max(1, width), height: max(1, height))
+        let width = max(1, (advance / pixel).rounded() * pixel)
+        let height = max(1, (size * choice.lineHeight / pixel).rounded() * pixel)
+        cell = CGSize(width: width, height: height)
+        gap = (width * Self.wordGap / pixel).rounded() * pixel
         let ascent = CTFontGetAscent(faces[0]), descent = CTFontGetDescent(faces[0])
         baseline = (((height - ascent - descent) / 2 + ascent) / pixel).rounded() * pixel
     }
+
+    /// The terminal's font, for text that isn't on the grid.
+    public var plain: NSFont { faces[0] as NSFont }
 
     func face(_ style: Cell.Style) -> CTFont {
         faces[(style.contains(.bold) ? 1 : 0) + (style.contains(.italic) ? 2 : 0)]
