@@ -241,6 +241,10 @@ public final class TerminalSession: @unchecked Sendable {
 
         var lines = scrollback
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
+        // The library also stops at a number of bytes, some 600 lines unless
+        // told otherwise. The lines are what Settings promises.
+        var bytes = Int.max
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes)
         var overscan = GhosttyRenderStateOverscan(above: UInt16(Self.overscan), below: 0)
         ghostty_render_state_set(renderState, GHOSTTY_RENDER_STATE_OPT_OVERSCAN, &overscan)
         applyColors()

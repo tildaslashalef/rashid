@@ -12,10 +12,10 @@ final class Harness: TerminalSessionDelegate {
     var ended = false
     var copied = ""
 
-    init(_ program: String, _ arguments: [String] = [], columns: Int = 40, rows: Int = 10) throws {
+    init(_ program: String, _ arguments: [String] = [], columns: Int = 40, rows: Int = 10, scrollback: Int = 1000) throws {
         let environment = ["TERM": "xterm-256color", "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(), "PS1": "$ "]
         session = try TerminalSession(launch: .init(program: program, arguments: [program] + arguments, environment: environment, directory: "/private/tmp"),
-                                      columns: columns, rows: rows, palette: testPalette, isDark: true, scrollback: 1000)
+                                      columns: columns, rows: rows, palette: testPalette, isDark: true, scrollback: scrollback)
         session.delegate = self
     }
 
@@ -70,6 +70,15 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the end") { harness.ended }
         #expect(harness.events == [.report(.init(.blocked, message: "نفّذ؟")), .progress(.percent(25)), .notification(title: "البناء", body: "اكتمل"),
                                    .commandStarted, .commandEnded(exitCode: 3)])
+    }
+
+    @Test func allTheLinesAskedForAreKept() async throws {
+        let harness = try Harness("/usr/bin/seq", ["-f", "%0100g", "20000"], columns: 120, scrollback: 10_000)
+        try await harness.wait("the end") { harness.ended }
+        let lines = harness.lines.filter { !$0.isEmpty }
+        #expect(lines.last.flatMap { Int($0) } == 20000)
+        // The oldest go a page at a time, so it can be a little less.
+        #expect(lines.count > 9_000)
     }
 
     @Test func everyLineIsSearchedInItsRow() async throws {
