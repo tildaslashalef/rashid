@@ -91,7 +91,7 @@ func read(_ text: String, role: Cell.Role = .output, direction: TextDirection = 
     @Test(arguments: [
         ("ls مستندات/ملف-أول.txt", "ls ‹مستندات›/‹ملف-أول›.txt"),
         ("ls مستندات/ملف-أول.txt مستندات/ملف-ثان.txt", "ls ‹مستندات›/‹ملف-أول›.txt ‹مستندات›/‹ملف-ثان›.txt"),
-        ("cd /Users/alef/مستندات/تقارير/ملف.txt", "cd /Users/alef/‹مستندات›/‹تقارير›/‹ملف›.txt"),
+        ("cd /Users/me/مستندات/تقارير/ملف.txt", "cd /Users/me/‹مستندات›/‹تقارير›/‹ملف›.txt"),
         ("cd ../مشاريع/متجر", "cd ../‹مشاريع›/‹متجر›"),
         ("cd مستندات/", "cd ‹مستندات›/"),
         ("vim src/مكونات/زر", "vim src/‹مكونات›/‹زر›"),
