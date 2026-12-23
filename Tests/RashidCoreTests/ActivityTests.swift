@@ -64,7 +64,7 @@ import Testing
     }
 
     @Test func textFromAProgramCannotPretend() {
-        #expect(ActivityTracker.plain("ok\u{202E}gnp.exe\nnow\u{7}") == "okgnp.exe now")
-        #expect(ActivityTracker.plain("اكتمل البناء") == "اكتمل البناء")
+        #expect(PlainText.line("ok\u{202E}gnp.exe\nnow\u{7}") == "okgnp.exe now")
+        #expect(PlainText.line("اكتمل البناء") == "اكتمل البناء")
     }
 }

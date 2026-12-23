@@ -52,11 +52,13 @@ enum LinkTarget: Equatable {
             guard let facts, let type = facts.contentType else { return }
             if facts.isDirectory == true, facts.isPackage != true { NSWorkspace.shared.open(url); return }
             if facts.isDirectory != true, type.conforms(to: .text) {
-                // Scripts and pages are for reading here, not for running.
-                let isActive = facts.isExecutable == true || type.conforms(to: .script) || type.conforms(to: .html)
-                if isActive, let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) {
+                // Only text that no app runs or draws goes to its own app.
+                // Scripts, pages, drawings and settings are for reading here.
+                if facts.isExecutable != true, LinkSafety.isInert(type) {
+                    NSWorkspace.shared.open(url)
+                } else if let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) {
                     NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
-                } else if !isActive { NSWorkspace.shared.open(url) }
+                }
                 return
             }
             if facts.isExecutable != true, [.image, .pdf, .audiovisualContent].contains(where: type.conforms) { NSWorkspace.shared.open(url); return }

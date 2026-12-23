@@ -90,7 +90,7 @@ public struct ActivityTracker: Sendable {
             if new == .failed, old != .failed { return tell(Alert(activity: .failed)) }
             return nil
         case .notification(let title, let body):
-            return tell(Alert(activity: .needsYou, title: Self.plain(title), message: Self.plain(body)))
+            return tell(Alert(activity: .needsYou, title: PlainText.line(title), message: PlainText.line(body)))
         case .promptStarted:
             // What was still going on when the program went away.
             records.removeAll { [.working, .blocked, .idle].contains($0.report.state) }
@@ -131,7 +131,7 @@ public struct ActivityTracker: Sendable {
         records.append((report.id, report))
         if records.count > Self.mostRecords { records.removeFirst() }
         guard report.state != old?.state else { return nil }
-        let message = Self.plain(report.message)
+        let message = PlainText.line(report.message)
         switch report.state {
         // It shows for as long as the program waits, seen or not.
         case .blocked: return Alert(activity: .needsYou, message: message)
@@ -140,17 +140,6 @@ public struct ActivityTracker: Sendable {
         case .done: return report.id.isEmpty ? tell(Alert(activity: .done, message: message)) : nil
         default: return nil
         }
-    }
-
-    /// Text from a program, for showing outside its pane: one line, without
-    /// anything that could make it read as something else.
-    static func plain(_ text: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars.prefix(300) {
-            if Script.controlsDirection(scalar.value) { continue }
-            out.append(scalar.properties.generalCategory == .control ? " " : scalar)
-        }
-        return String(out).trimmingCharacters(in: .whitespaces)
     }
 
     private static func length(_ time: TimeInterval, code: Int?) -> String {
