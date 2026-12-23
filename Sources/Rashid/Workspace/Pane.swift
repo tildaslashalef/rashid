@@ -122,11 +122,11 @@ final class Pane: Identifiable {
                     if !isBusy { take(.promptStarted) }
                 }
             }
-            let name = isBusy && !session.title.isEmpty ? session.title : program
-            if !name.isEmpty, name != title { title = name }
             let folder = (session.directory ?? "").replacing(/^\/Users\/[^\/]+/, with: { match in
                 String(match.output) == NSHomeDirectory() ? "~" : String(match.output)
             })
+            let name = isBusy && !session.title.isEmpty ? PaneTitle.without(folder: folder, in: session.title) : program
+            if !name.isEmpty, name != title { title = name }
             if folder != path { path = folder }
         }
     }

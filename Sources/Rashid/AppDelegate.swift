@@ -165,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func performMenuAction(_ sender: NSMenuItem) {
         guard let action = (sender.representedObject as? String).flatMap(Action.init(rawValue:)) else { return }
-        if let key = NSApp.keyWindow, !windows.contains(where: { $0.window === key }), action == .closePane { key.performClose(nil); return }
+        if let key = NSApp.keyWindow, !windows.contains(where: { $0.window === key }), [.closePane, .closeTab].contains(action) { key.performClose(nil); return }
         perform(action, in: current)
     }
 
@@ -205,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .splitDown: workspace.split(.column)
         case .zoomPane: workspace.toggleZoom()
         case .closePane: workspace.close()
+        case .closeTab: if let tab = workspace.selected { workspace.close(tab) }
         case .undoClose: workspace.undoClose()
         case .focusLeft: workspace.focus(dx: -1, dy: 0)
         case .focusRight: workspace.focus(dx: 1, dy: 0)

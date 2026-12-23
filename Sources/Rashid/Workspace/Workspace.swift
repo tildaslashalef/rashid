@@ -32,11 +32,9 @@ final class Tab: Identifiable {
     var activity: Activity? { panes.values.compactMap(\.activity).max() }
     var percent: Int? { panes.values.compactMap(\.percent).first }
 
-    var title: String {
-        if let name { return name }
-        let folder = (active.path as NSString).lastPathComponent
-        return folder.isEmpty ? active.title : folder
-    }
+    /// What runs in it and where, unless the user gave it a name.
+    var label: (program: String, path: String) { name.map { ($0, "") } ?? (active.title, active.path) }
+    var title: String { [label.program, label.path].filter { !$0.isEmpty }.joined(separator: " ") }
 }
 
 /// The tabs and panes of one window, and what can be done with them.
@@ -44,6 +42,8 @@ final class Tab: Identifiable {
 final class Workspace {
     private(set) var tabs: [Tab] = []
     private(set) var selectedID = UUID()
+    /// The tab under the pointer.
+    var hoveredID: UUID?
     /// The size the panes share, for deciding what fits.
     @ObservationIgnored var space = CGSize(width: 1000, height: 640)
     @ObservationIgnored weak var window: NSWindow?
@@ -54,10 +54,11 @@ final class Workspace {
     /// Panes and tabs closed a moment ago. Their programs keep running until
     /// they can't be brought back any more.
     private struct Closed {
-        var pane: Pane
+        var panes: [Pane]
         var tab: Tab
         var tabIndex: Int
-        /// The tab before the pane was closed; nil when the tab went with it.
+        /// The tab before a pane of it was closed; nil when the whole tab
+        /// was, which then still holds its panes.
         var tree: PaneTree?
         var id = UUID()
     }
@@ -67,7 +68,7 @@ final class Workspace {
     var selected: Tab? { tabs.first { $0.id == selectedID } }
     var active: Pane? { selected?.active }
     var runningPrograms: [String] { allPanes.filter(\.session.isBusy).map(\.session.programName) }
-    var allPanes: [Pane] { tabs.flatMap { $0.panes.values } + closed.map(\.pane) }
+    var allPanes: [Pane] { tabs.flatMap { $0.panes.values } + closed.flatMap(\.panes) }
 
     // MARK: Activity
 
@@ -142,7 +143,16 @@ final class Workspace {
     func selectTab(at index: Int) { if tabs.indices.contains(index) { select(tabs[index]) } }
 
     func close(_ tab: Tab) {
-        for pane in tab.panes.values { close(pane) }
+        let running = tab.panes.values.filter(\.session.isBusy).map(\.session.programName)
+        guard Settings.shared.asksBeforeClosing, !running.isEmpty, let window else { remove(tab, undo: true); return }
+        let alert = NSAlert()
+        alert.messageText = "Close the tab running \(Array(Set(running)).sorted().formatted(.list(type: .and)))?"
+        alert.informativeText = "What runs in it ends \(Int(Self.undoTime)) seconds after the tab closes, unless you undo it."
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.remove(tab, undo: true) }
+        }
     }
 
     func stepTab(_ step: Int) {
@@ -262,34 +272,45 @@ final class Workspace {
     }
 
     func paneDidEnd(_ pane: Pane) {
-        if closed.contains(where: { $0.pane === pane }) { closed.removeAll { $0.pane === pane } } else { remove(pane, undo: false) }
+        guard let index = closed.firstIndex(where: { $0.panes.contains { $0 === pane } }) else { remove(pane, undo: false); return }
+        closed[index].panes.removeAll { $0 === pane }
+        if closed[index].panes.isEmpty { closed.remove(at: index) } else { take(pane, outOf: closed[index].tab) }
+    }
+
+    private func remove(_ tab: Tab, undo: Bool) {
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        tab.panes.values.forEach { $0.isInspecting = false }
+        if undo { remember(Closed(panes: Array(tab.panes.values), tab: tab, tabIndex: index)) }
+        tabs.remove(at: index)
+        if tabs.isEmpty { closed.flatMap(\.panes).forEach { $0.session.terminate() }; closed = []; window?.close(); return }
+        if selectedID == tab.id { select(tabs[min(index, tabs.count - 1)]) }
     }
 
     private func remove(_ pane: Pane, undo: Bool) {
         guard let index = tabs.firstIndex(where: { $0.panes[pane.id] != nil }) else { return }
         let tab = tabs[index]
+        if tab.panes.count == 1 { remove(tab, undo: undo); return }
         pane.isInspecting = false
-        if undo { remember(Closed(pane: pane, tab: tab, tabIndex: index, tree: tab.panes.count > 1 ? tab.tree : nil)) }
-        if tab.panes.count == 1 {
-            tabs.remove(at: index)
-            if tabs.isEmpty { closed.forEach { $0.pane.session.terminate() }; closed = []; window?.close(); return }
-            if selectedID == tab.id { select(tabs[min(index, tabs.count - 1)]) }
-            return
-        }
+        if undo { remember(Closed(panes: [pane], tab: tab, tabIndex: index, tree: tab.tree)) }
+        take(pane, outOf: tab)
+        focusActive()
+    }
+
+    /// Gives a pane's room to the others in its tab.
+    private func take(_ pane: Pane, outOf tab: Tab) {
         let order = tab.tree.panes
         let position = order.firstIndex(of: pane.id) ?? 0
         tab.tree = tab.tree.removing(pane.id) ?? tab.tree
         tab.panes[pane.id] = nil
         tab.zoomedID = nil
         if tab.activeID == pane.id { tab.activeID = order[position == 0 ? 1 : position - 1] }
-        focusActive()
     }
 
     private func remember(_ item: Closed) {
         closed.append(item)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoTime) { [weak self] in
             guard let self, let index = closed.firstIndex(where: { $0.id == item.id }) else { return }
-            closed.remove(at: index).pane.session.terminate()
+            closed.remove(at: index).panes.forEach { $0.session.terminate() }
         }
     }
 
@@ -297,15 +318,20 @@ final class Workspace {
 
     func undoClose() {
         guard let item = closed.popLast() else { NSSound.beep(); return }
-        if let tree = item.tree, tabs.contains(where: { $0 === item.tab }) {
-            item.tab.panes[item.pane.id] = item.pane
+        guard let tree = item.tree, let pane = item.panes.first else {
+            tabs.insert(item.tab, at: min(item.tabIndex, tabs.count))
+            select(item.tab)
+            return
+        }
+        if tabs.contains(where: { $0 === item.tab }) {
+            item.tab.panes[pane.id] = pane
             // Its old place, if the other panes are still the same ones.
-            item.tab.tree = Set(tree.panes) == Set(item.tab.panes.keys) ? tree : item.tab.tree.splitting(item.tab.activeID, axis: .row, with: item.pane.id)
-            item.tab.activeID = item.pane.id
+            item.tab.tree = Set(tree.panes) == Set(item.tab.panes.keys) ? tree : item.tab.tree.splitting(item.tab.activeID, axis: .row, with: pane.id)
+            item.tab.activeID = pane.id
             item.tab.zoomedID = nil
             select(item.tab)
         } else {
-            let tab = Tab(item.pane)
+            let tab = Tab(pane)
             tab.name = item.tab.name
             tabs.insert(tab, at: min(item.tabIndex, tabs.count))
             select(tab)

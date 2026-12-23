@@ -100,28 +100,41 @@ private struct TabButton: View {
     var workspace: Workspace
     var tab: Tab
     @Environment(\.theme) private var theme
-    @State private var isHovered = false
+    private var isHovered: Bool { workspace.hoveredID == tab.id }
 
     var body: some View {
         let isSelected = workspace.selectedID == tab.id
         Button { workspace.select(tab) } label: {
             HStack(spacing: 6) {
                 if Settings.shared.marksTabs, let activity = tab.activity { ActivityMark(activity: activity, percent: tab.percent) }
-                Text(tab.title)
+                Text(tab.label.program)
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .truncationMode(.tail)
                     .foregroundStyle(isSelected || isHovered ? theme.text : theme.muted)
+                // The end of a path says the most.
+                if !tab.label.path.isEmpty {
+                    Text(tab.label.path).font(.system(size: 13)).truncationMode(.head).foregroundStyle(theme.muted)
+                }
             }
+                .lineLimit(1)
+                .mask { fade }
                 .padding(.horizontal, 14)
-                .frame(minWidth: 52, maxWidth: 220)
+                .frame(minWidth: 52, maxWidth: 260)
                 .frame(height: 28)
                 .background(isSelected ? theme.selected : isHovered ? theme.hover : .clear, in: .capsule)
                 .overlay { if isSelected { Rim(radius: 14) } }
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .overlay(alignment: .trailing) {
+            if isHovered {
+                IconButton(action: .closeTab, size: 20, perform: { workspace.close(tab) }) { _ in LineIcon.close.scaleEffect(0.8) }.padding(.trailing, 4)
+            }
+        }
+        .onHover { inside in
+            if inside { workspace.hoveredID = tab.id } else if isHovered { workspace.hoveredID = nil }
+        }
+        .accessibilityAction(named: "Close Tab") { workspace.close(tab) }
         .contextMenu {
             Button("Rename Tab…") {
                 workspace.select(tab)
@@ -134,6 +147,15 @@ private struct TabButton: View {
             Button("Close Tab") { workspace.close(tab) }
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Makes room for the close button without moving the text.
+    private var fade: some View {
+        HStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: isHovered ? 16 : 0)
+            Color.clear.frame(width: isHovered ? 11 : 0)
+        }
     }
 }
 

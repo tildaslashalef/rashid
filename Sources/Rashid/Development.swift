@@ -8,7 +8,7 @@ import RashidCore
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
-/// drag X Y X Y, find TEXT, link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// drag X Y X Y, hoverTab NUMBER, find TEXT, link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
@@ -74,6 +74,9 @@ enum Development {
                     if let terminal { kind == .leftMouseDown ? terminal.mouseDown(with: event) : kind == .leftMouseUp ? terminal.mouseUp(with: event) : () } else { window.sendEvent(event) }
                 }
             }
+        case "hoverTab":
+            guard let workspace = app.current?.workspace, let index = numbers.first.map(Int.init), workspace.tabs.indices.contains(index - 1) else { return }
+            workspace.hoveredID = workspace.tabs[index - 1].id
         case "find": app.current?.workspace.active?.finder.query = value
         case "link":
             // As if the pointer were there with Command held.

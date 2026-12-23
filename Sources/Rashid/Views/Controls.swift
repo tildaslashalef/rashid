@@ -135,6 +135,7 @@ struct IconButton<Icon: View>: View {
     var isOn = false
     var isAvailable = true
     var showsShortcut = true
+    var size: CGFloat = 26
     var perform: () -> Void
     @ViewBuilder var icon: (Bool) -> Icon
 
@@ -150,7 +151,7 @@ struct IconButton<Icon: View>: View {
         } label: {
             icon(isHovered && isAvailable)
                 .frame(width: 16, height: 16)
-                .frame(width: 26, height: 26)
+                .frame(width: size, height: size)
                 .contentShape(.circle)
         }
         .buttonStyle(IconStyle(isOn: isOn, isHovered: isHovered && isAvailable))

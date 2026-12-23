@@ -59,7 +59,7 @@ enum Action: String, CaseIterable, Identifiable {
     case splitRight, splitDown, zoomPane, closePane, undoClose
     case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
     case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
-    case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, goToActivity
+    case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
     case newWindow
     case copy, paste, selectAll, find, findNext, findPrevious
     case previousPrompt, nextPrompt, copyLastOutput, clear
@@ -96,6 +96,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .moveTabLeft: (.tabs, "Move Tab Left", "ctrl+cmd+[")
         case .moveTabRight: (.tabs, "Move Tab Right", "ctrl+cmd+]")
         case .renameTab: (.tabs, "Rename Tab…", "")
+        case .closeTab: (.tabs, "Close Tab", "alt+cmd+w")
         case .goToActivity: (.tabs, "Go to Activity", "shift+cmd+a")
         case .newWindow: (.window, "New Window", "cmd+n")
         case .copy: (.text, "Copy", "cmd+c")
