@@ -1,0 +1,145 @@
+import CoreText
+import Foundation
+
+/// The colours a terminal is drawn in.
+public struct Palette: Equatable, Sendable {
+    public var foreground: RGB
+    /// What programs are told the background is. The pane draws it.
+    public var background: RGB
+    public var cursor: RGB
+    public var selection: RGB
+    public var selectionOpacity: Double
+    /// The 16 ANSI colours.
+    public var ansi: [RGB]
+    /// Text with less contrast than this against what is behind it is drawn
+    /// darker or lighter. 1 leaves every colour as the program set it.
+    public var minimumContrast: Double
+
+    public init(foreground: RGB, background: RGB, cursor: RGB, selection: RGB, selectionOpacity: Double, ansi: [RGB], minimumContrast: Double = 1) {
+        self.foreground = foreground
+        self.background = background
+        self.cursor = cursor
+        self.selection = selection
+        self.selectionOpacity = selectionOpacity
+        self.ansi = ansi
+        self.minimumContrast = minimumContrast
+    }
+}
+
+/// Draws one row into a context whose y grows downwards.
+public struct RowPainter {
+    let fonts: Fonts
+    public let palette: Palette
+    private let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    private let contrast: Contrast
+
+    public init(fonts: Fonts, palette: Palette) {
+        self.fonts = fonts
+        self.palette = palette
+        contrast = Contrast(minimum: palette.minimumContrast, towards: palette.foreground)
+    }
+
+    public func color(_ rgb: RGB, opacity: Double = 1) -> CGColor {
+        CGColor(colorSpace: space, components: [CGFloat(rgb.r) / 255, CGFloat(rgb.g) / 255, CGFloat(rgb.b) / 255, opacity])!
+    }
+
+    public func draw(_ row: ScreenRow, shape: RowShape, top: CGFloat, selection: ClosedRange<Int>?, in context: CGContext,
+                     beneathText: () -> Void = {}) {
+        let height = fonts.cell.height
+        drawBackgrounds(row, shape: shape, top: top, in: context)
+        if var selection {
+            // Up to the end of the text: the rest of the row can be on the
+            // other side of it.
+            selection = selection.lowerBound...min(selection.upperBound, max(selection.lowerBound, row.textEnd - 1))
+            context.setFillColor(color(palette.selection, opacity: palette.selectionOpacity))
+            for span in shape.spans(selection) {
+                context.fill(CGRect(x: span.lowerBound, y: top, width: span.upperBound - span.lowerBound, height: height))
+            }
+        }
+        beneathText()
+        for column in shape.boxes {
+            let edge = shape.edges[column]
+            BoxDrawing.draw(row.cells[column].scalar, in: CGRect(x: edge.lowerBound, y: top, width: edge.upperBound - edge.lowerBound, height: height),
+                            pixel: fonts.pixel, color: ink(row.cells[column]), context: context)
+        }
+        drawGlyphs(row, shape: shape, top: top, in: context)
+        drawLines(row, shape: shape, top: top, in: context)
+    }
+
+    // MARK: Parts
+
+    private func ink(_ cell: Cell) -> CGColor {
+        var rgb = cell.style.contains(.inverse) ? cell.background ?? palette.background : cell.foreground ?? palette.foreground
+        // Shapes, and the symbols of prompts, often take the colour of what
+        // is beside them on purpose.
+        if !BoxDrawing.covers(cell.scalar), !(0xE000...0xF8FF).contains(cell.scalar) { rgb = contrast.readable(rgb, on: fill(cell) ?? palette.background) }
+        return color(rgb, opacity: cell.style.contains(.faint) ? 0.62 : 1)
+    }
+
+    private func fill(_ cell: Cell) -> RGB? {
+        cell.style.contains(.inverse) ? cell.foreground ?? palette.foreground : cell.background
+    }
+
+    private func drawBackgrounds(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+        var place = 0
+        let logical = shape.order.logical
+        while place < logical.count {
+            guard let rgb = fill(row.cells[logical[place]]) else { place += 1; continue }
+            var left = shape.edges[logical[place]].lowerBound, right = shape.edges[logical[place]].upperBound
+            place += 1
+            while place < logical.count, fill(row.cells[logical[place]]) == rgb {
+                left = min(left, shape.edges[logical[place]].lowerBound)
+                right = max(right, shape.edges[logical[place]].upperBound)
+                place += 1
+            }
+            context.setFillColor(color(rgb))
+            context.fill(CGRect(x: left, y: top, width: right - left, height: fonts.cell.height))
+        }
+    }
+
+    private func drawGlyphs(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+        for run in shape.glyphs {
+            context.saveGState()
+            // Glyphs are drawn upright, with y growing upwards.
+            context.translateBy(x: run.origin, y: top + fonts.baseline)
+            context.scaleBy(x: run.stretch, y: -1)
+            context.textMatrix = .identity
+            context.setFillColor(ink(row.cells[run.column]))
+            CTFontDrawGlyphs(run.font, run.glyphs, run.positions, run.glyphs.count, context)
+            context.restoreGState()
+        }
+    }
+
+    private func drawLines(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+        let thin = max(fonts.pixel, (fonts.size / 14 / fonts.pixel).rounded() * fonts.pixel)
+        for (column, cell) in row.cells.enumerated() where cell.underline != 0 || cell.style.contains(.strikethrough) || cell.style.contains(.overline) {
+            let edge = shape.edges[column]
+            let width = edge.upperBound - edge.lowerBound
+            context.setFillColor(ink(cell))
+            func line(_ y: CGFloat) { context.fill(CGRect(x: edge.lowerBound, y: y, width: width, height: thin)) }
+            if cell.style.contains(.strikethrough) { line(top + fonts.baseline - fonts.size * 0.28) }
+            if cell.style.contains(.overline) { line(top) }
+            let under = top + fonts.baseline + fonts.size * 0.16
+            switch cell.underline {
+            case 0: break
+            case 2: line(under); line(under + thin * 2)
+            case 3:
+                context.setStrokeColor(ink(cell))
+                context.setLineWidth(thin)
+                context.move(to: CGPoint(x: edge.lowerBound, y: under + thin))
+                context.addCurve(to: CGPoint(x: edge.upperBound, y: under + thin),
+                                 control1: CGPoint(x: edge.lowerBound + width / 2, y: under - thin * 1.5),
+                                 control2: CGPoint(x: edge.lowerBound + width / 2, y: under + thin * 3.5))
+                context.strokePath()
+            case 4, 5:
+                let dash = cell.underline == 4 ? thin * 1.5 : width / 3
+                var x = edge.lowerBound
+                while x < edge.upperBound {
+                    context.fill(CGRect(x: x, y: under, width: min(dash, edge.upperBound - x), height: thin))
+                    x += dash * 2
+                }
+            default: line(under)
+            }
+        }
+    }
+}

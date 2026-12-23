@@ -1,0 +1,341 @@
+import CSheenBidi
+
+public enum TextDirection: String, Sendable, CaseIterable, Codable {
+    /// From the first letter of each line, anchored to the left.
+    case automatic
+    /// Lines with right-to-left text start at the right edge.
+    case rightToLeft
+    case leftToRight
+}
+
+/// Where the cells of one row go on screen. The grid itself never changes:
+/// this only says in which order its cells are drawn.
+public struct RowOrder: Equatable, Sendable {
+    /// The column of the grid drawn at each place, from left to right.
+    public var logical: [Int]
+    /// The place on screen of each column of the grid.
+    public var visual: [Int]
+    /// The embedding level of each column. Odd levels read right to left.
+    public var levels: [UInt8]
+    /// False when every cell stays where it is.
+    public var isReordered: Bool
+    /// In the row with the cursor, the text the cursor can move in.
+    public var editing: Editing?
+
+    /// Text the arrow keys move through: an input without its prompt, or a
+    /// line without its marker.
+    public struct Editing: Equatable, Sendable {
+        public var columns: Range<Int>
+        public var isRightToLeft: Bool
+    }
+
+    public init(columns: Int) {
+        logical = Array(0..<columns)
+        visual = logical
+        levels = Array(repeating: 0, count: columns)
+        isReordered = false
+    }
+
+    @inline(__always)
+    public func isRightToLeft(_ column: Int) -> Bool {
+        column < levels.count && levels[column] & 1 == 1
+    }
+}
+
+/// Orders the rows of a screen for display: joins wrapped rows into lines,
+/// keeps columns apart, finds each part's direction, and runs the Unicode
+/// Bidirectional Algorithm (UAX #9) over it.
+public enum LineOrder {
+    public static func order(_ screen: Screen, direction: TextDirection) -> [RowOrder] {
+        var result: [RowOrder] = []
+        result.reserveCapacity(screen.rows.count)
+        var start = 0
+        while start < screen.rows.count {
+            var end = start
+            while end + 1 < screen.rows.count, screen.rows[end].wraps { end += 1 }
+            var cursor: (row: Int, column: Int)?
+            if let at = screen.cursor, (start...end).contains(at.row) { cursor = (at.row - start, at.column) }
+            result += order(line: Array(screen.rows[start...end]), columns: screen.columns, cursor: cursor, direction: direction)
+            start = end + 1
+        }
+        return result
+    }
+
+    /// The rows of one line, from its first to the one that does not wrap.
+    static func order(line rows: [ScreenRow], columns: Int, cursor: (row: Int, column: Int)?, direction: TextDirection) -> [RowOrder] {
+        var orders = rows.map { RowOrder(columns: $0.cells.count) }
+        guard rows.contains(where: { $0.cells.contains { Script.mayBeRightToLeft($0.scalar) } }) else { return orders }
+
+        let text = LineText(rows: rows, cursor: cursor)
+        let (parts, walls) = text.parts(direction: direction)
+        var levels = [UInt8](repeating: 0, count: text.scalars.count)
+        var bases = [UInt8](repeating: 0, count: text.scalars.count)
+        for part in parts {
+            let base = resolve(text.scalars[part.range], base: part.base, into: &levels, at: part.range.lowerBound)
+            for index in part.range { bases[index] = base }
+        }
+
+        for row in rows.indices {
+            let slice = text.rowRange(row)
+            guard !slice.isEmpty else { continue }
+            var order = orders[row]
+            for part in parts {
+                let range = part.range.clamped(to: slice)
+                guard !range.isEmpty else { continue }
+                reorder(range, levels: &levels, base: bases[range.lowerBound], text: text,
+                        endsRow: range.upperBound == slice.upperBound, into: &order)
+            }
+            if direction == .rightToLeft, parts.count == 1, parts[0].base == 1 {
+                anchorRight(&order, end: text.columns[slice.upperBound - 1] + text.widths[slice.upperBound - 1])
+            }
+            for (visual, logical) in order.logical.enumerated() { order.visual[logical] = visual }
+            order.isReordered = order.levels.contains { $0 != 0 } || order.logical != order.visual
+            if let cursor, cursor.row == row {
+                order.editing = text.editing(row: row, column: cursor.column, walls: walls, bases: bases)
+            }
+            orders[row] = order
+        }
+        return orders
+    }
+
+    // MARK: Levels
+
+    /// UAX #9 up to rule I2, for one part. Returns the level the part has as
+    /// a whole.
+    private static func resolve(_ scalars: ArraySlice<UInt32>, base: UInt8?, into levels: inout [UInt8], at start: Int) -> UInt8 {
+        scalars.withUnsafeBufferPointer { buffer in
+            var sequence = SBCodepointSequence(stringEncoding: SBStringEncoding(SBStringEncodingUTF32),
+                                               stringBuffer: UnsafeRawPointer(buffer.baseAddress!), stringLength: SBUInteger(buffer.count))
+            guard let algorithm = SBAlgorithmCreate(&sequence) else { return 0 }
+            defer { SBAlgorithmRelease(algorithm) }
+            guard let paragraph = SBAlgorithmCreateParagraph(algorithm, 0, SBUInteger(buffer.count), base ?? SBLevel(0xFE)) else { return 0 }
+            defer { SBParagraphRelease(paragraph) }
+            let count = min(buffer.count, Int(SBParagraphGetLength(paragraph)))
+            if let resolved = SBParagraphGetLevelsPtr(paragraph) {
+                for index in 0..<count { levels[start + index] = resolved[index] }
+            }
+            return SBParagraphGetBaseLevel(paragraph)
+        }
+    }
+
+    // MARK: Order
+
+    /// Rules L1 and L2 for the part of a row in range.
+    private static func reorder(_ range: Range<Int>, levels: inout [UInt8], base: UInt8, text: LineText, endsRow: Bool,
+                                into order: inout RowOrder) {
+        // L1: spaces at the end of a row take the part's own direction.
+        var end = range.upperBound
+        if endsRow {
+            while end > range.lowerBound, text.scalars[end - 1] == 0x20 {
+                end -= 1
+                levels[end] = base
+            }
+        }
+        // A wide character is one unit, so that its two halves stay together.
+        var units: [(columns: Range<Int>, level: UInt8)] = []
+        var index = range.lowerBound
+        while index < range.upperBound {
+            let first = text.columns[index]
+            units.append((first..<(first + text.widths[index]), levels[index]))
+            index += 1
+        }
+        // L2: from the highest level down to 1, reverse what is at or above it.
+        let highest = units.map(\.level).max() ?? 0
+        if highest > 0 {
+            for level in stride(from: highest, through: 1, by: -1) {
+                var start = 0
+                while start < units.count {
+                    guard units[start].level >= level else { start += 1; continue }
+                    var stop = start
+                    while stop < units.count, units[stop].level >= level { stop += 1 }
+                    units[start..<stop].reverse()
+                    start = stop
+                }
+            }
+        }
+        var place = text.columns[range.lowerBound]
+        for unit in units {
+            for column in unit.columns where column < order.logical.count && place < order.logical.count {
+                order.logical[place] = column
+                order.levels[column] = unit.level
+                place += 1
+            }
+        }
+    }
+
+    /// Moves a row's text to the right edge, its empty cells to the left.
+    private static func anchorRight(_ order: inout RowOrder, end: Int) {
+        guard end < order.logical.count else { return }
+        order.logical = Array(order.logical[end...]) + Array(order.logical[..<end])
+    }
+}
+
+/// A line's characters, one for each cell, with the rows joined.
+struct LineText {
+    struct Part {
+        var range: Range<Int>
+        /// 0 or 1, or nil to take it from the first letter.
+        var base: UInt8?
+    }
+
+    private(set) var scalars: [UInt32] = []
+    /// The column of each character in its own row.
+    private(set) var columns: [Int] = []
+    private(set) var widths: [Int] = []
+    private var roles: [Cell.Role] = []
+    private var colors: [RGB?] = []
+    private var rowStarts: [Int] = []
+    /// Where the text being typed ends, when the cursor is there.
+    private var typedEnd: Int?
+
+    init(rows: [ScreenRow], cursor: (row: Int, column: Int)?) {
+        for (number, row) in rows.enumerated() {
+            rowStarts.append(scalars.count)
+            var end = row.wraps ? row.cells.count : row.textEnd
+            var typing = false
+            if !row.wraps, let last = row.cells.lastIndex(where: { $0.role == .input && $0.scalar != 0 }), last + 1 >= end, last + 1 < row.cells.count {
+                // An input always keeps a place for the next letter, so that
+                // the text stays still while the cursor moves through it.
+                end = last + 2
+                typing = true
+            } else if let cursor, cursor.row == number, !row.wraps, cursor.column >= end, cursor.column < row.cells.count,
+               end > 0 || row.continues, row.cells[end..<cursor.column].allSatisfy({ $0.scalar == 0x20 }) {
+                // The cursor comes right after the text: it is where the next
+                // letter goes, so it takes a place in the line.
+                end = cursor.column + 1
+                typing = true
+            }
+            for column in 0..<end where row.cells[column].width != .tail {
+                let cell = row.cells[column]
+                scalars.append(cell.scalar == 0 ? 0x20 : cell.scalar)
+                columns.append(column)
+                widths.append(cell.width == .wide && column + 1 < row.cells.count ? 2 : 1)
+                roles.append(cell.role)
+                colors.append(cell.foreground)
+            }
+            if typing {
+                typedEnd = scalars.count - 1
+                if scalars.count > 1 { roles[scalars.count - 1] = roles[scalars.count - 2] }
+            }
+        }
+        rowStarts.append(scalars.count)
+        placeCursor()
+    }
+
+    func rowRange(_ row: Int) -> Range<Int> { rowStarts[row]..<rowStarts[row + 1] }
+
+    /// The cursor after the text continues in the direction of the last
+    /// letter: after Arabic, the next one appears to its left.
+    private mutating func placeCursor() {
+        guard let end = typedEnd else { return }
+        var index = end - 1
+        while index >= 0 {
+            switch Script.strength(scalars[index]) {
+            case .right: scalars[end] = 0x200F; return
+            case .left: scalars[end] = 0x200E; return
+            // After a quotation, the direction is the one from before it.
+            case .none: index = (opening(of: index) ?? index) - 1
+            }
+        }
+    }
+
+    /// Where the quotation or bracket that a character closes begins.
+    private func opening(of index: Int) -> Int? {
+        let closing = scalars[index]
+        let pairs: [UInt32: UInt32] = [0x29: 0x28, 0x5D: 0x5B, 0x7D: 0x7B, 0xBB: 0xAB, 0x201D: 0x201C, 0x2019: 0x2018]
+        if let open = pairs[closing] {
+            var depth = 0
+            for at in stride(from: index, through: 0, by: -1) {
+                if scalars[at] == closing { depth += 1 } else if scalars[at] == open { depth -= 1 }
+                if depth == 0 { return at }
+            }
+            return nil
+        }
+        guard [0x22, 0x27, 0x60].contains(closing) else { return nil }
+        let before = scalars[..<index].indices.filter { scalars[$0] == closing && roles[$0] == roles[index] }
+        return before.count % 2 == 1 ? before.last : nil
+    }
+
+    /// The parts of the line that are ordered on their own, and the walls
+    /// between them that the cursor does not cross.
+    func parts(direction: TextDirection) -> (parts: [Part], walls: [Int]) {
+        let first = scalars.firstIndex { $0 != 0x20 } ?? 0
+        var cuts: [Int] = []
+        var columnsApart = false
+        let last = typedEnd ?? scalars.count
+        var index = first
+        while index < last {
+            let scalar = scalars[index]
+            if Script.isColumnRule(scalar) || (scalar == 0x7C && isAlone(index)) {
+                cuts += [index, index + 1]
+                columnsApart = columnsApart || scalar != 0x7C
+            } else if scalar == 0x20 {
+                var end = index
+                while end < last, scalars[end] == 0x20 { end += 1 }
+                if end - index >= 2, end < last {
+                    cuts += [index, end]
+                    columnsApart = true
+                }
+                index = end
+                continue
+            }
+            index += 1
+        }
+
+        let walls = walls(from: first, columnsApart: columnsApart)
+        if direction == .rightToLeft, !columnsApart { return ([Part(range: 0..<scalars.count, base: 1)], walls) }
+
+        var starts = Set(cuts)
+        starts.formUnion(walls)
+        if first > 0 { starts.insert(first) }
+
+        let edges = ([0] + starts.filter { $0 > 0 && $0 < scalars.count }.sorted() + [scalars.count])
+        let base: UInt8? = direction == .leftToRight || columnsApart ? 0 : nil
+        let parts = zip(edges, edges.dropFirst()).map { start, end in
+            Part(range: start..<end, base: roles[start] == .prompt ? 0 : base)
+        }
+        return (parts, walls)
+    }
+
+    /// Where a prompt ends and what is typed after it starts, and where a
+    /// line's marker ends. The cursor does not move across these.
+    private func walls(from first: Int, columnsApart: Bool) -> [Int] {
+        var walls = (1..<max(1, scalars.count)).filter { roles[$0 - 1] != roles[$0] }
+        if walls.isEmpty, !columnsApart, let marker = markerEnd(from: first) { walls.append(marker) }
+        return walls
+    }
+
+    func editing(row: Int, column: Int, walls: [Int], bases: [UInt8]) -> RowOrder.Editing? {
+        let slice = rowRange(row)
+        guard let at = slice.last(where: { columns[$0] <= column }) else { return nil }
+        let start = max(slice.lowerBound, walls.last { $0 <= at } ?? 0)
+        let end = min(slice.upperBound, walls.first { $0 > at } ?? scalars.count)
+        guard start < end else { return nil }
+        // One more place after the last letter, where the next one goes.
+        let last = columns[end - 1] + widths[end - 1]
+        return RowOrder.Editing(columns: columns[start]..<(end == scalars.count && typedEnd == nil ? last + 1 : last), isRightToLeft: bases[at] == 1)
+    }
+
+    private func isAlone(_ index: Int) -> Bool {
+        index > 0 && scalars[index - 1] == 0x20 && index + 1 < scalars.count && scalars[index + 1] == 0x20
+    }
+
+    /// The end of a leading marker and its space: "❯ ", "> ", "● ", "- ".
+    private func markerEnd(from first: Int) -> Int? {
+        var index = first
+        // A line number, as editors and pagers show: set in from the edge,
+        // or in another colour than the text. "5 منتجات" is neither.
+        while index < scalars.count, (0x30...0x39).contains(scalars[index]) { index += 1 }
+        if index > first {
+            guard index + 1 < scalars.count, scalars[index] == 0x20, first > 0 || colors[first] != colors[index + 1] else { return nil }
+            return index + 1
+        }
+        while index < scalars.count, scalars[index] != 0x20 {
+            let scalar = scalars[index]
+            if Script.strength(scalar) != .none || Script.isNumber(scalar) || index - first >= 3 { return nil }
+            index += 1
+        }
+        guard index > first, index < scalars.count else { return nil }
+        return index + 1
+    }
+}

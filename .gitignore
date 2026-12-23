@@ -1,0 +1,21 @@
+# Design artifacts and working notes. Kept locally, never committed.
+/artifacts/
+
+# Build output
+/build/
+/.build/
+/.swiftpm/
+DerivedData/
+*.dmg
+
+# The terminal library, built by scripts/vt.sh
+/Vendor/
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+.claude/worktrees/
+AGENTS.local.md
