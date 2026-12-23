@@ -1,0 +1,96 @@
+# AGENTS.md — Rashid
+
+Instructions for coding agents working in this repository.
+
+If `AGENTS.local.md` exists, read it first; it is gitignored and holds this
+machine's private notes.
+
+## What this is
+
+Rashid is a macOS terminal in Swift (AppKit and SwiftUI) whose Arabic text is
+right. It is for developers who work in English and also write and read
+Arabic: the interface is English, left to right; the content is any mix.
+
+- `RashidCore`: the session (PTY, libghostty-vt) and the Arabic layer. No views.
+- `Rashid`: the app: window, tabs, panes, command panel, settings.
+- `RashidBrand`, `RashidRender`: the mark, drawn in code, and the icon files.
+- `CSheenBidi`: UAX #9, vendored; `CPty`: fork and exec.
+
+## Rules
+
+- **Nothing depends on which program runs.** No program names, no special
+  cases for a shell or an agent. Only what the terminal protocol says.
+- **The grid never changes.** Programs see the cells they wrote. The Arabic
+  layer only decides where and how a row's cells are drawn (`LineOrder`,
+  `RowShape`), and maps clicks, selections and arrow keys back.
+- **Copied text is the original text**, in reading order, with its diacritics.
+- **Every action is in `Action`** (`Actions.swift`): its title, its shortcut,
+  its place in the menus and the command panel come from there.
+- Interface text is plain English. Every icon button has a tooltip with its
+  shortcut.
+- The library in `Vendor/` is built from the commit `Support/vt.env` pins,
+  without patches.
+- Mockups, screenshots and working notes stay out of the repository.
+- Swift 6 language mode, strict concurrency. No new third-party dependency
+  without the user's agreement.
+- Commits: [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
+  one coherent, built step each. No co-author or other trailers. Push only on
+  the user's word.
+- Before a commit: `make check`, and for a change that shows, a picture of the
+  running app looked at, not assumed.
+
+## The Arabic layer
+
+- `LineOrder` joins wrapped rows, keeps columns apart (box rules, ` | `, two
+  or more spaces), separates the prompt from the input (OSC 133; the session
+  marks the input itself for shells that don't), and leaves markers and line
+  numbers at the left.
+- An input keeps one place after its last letter, so the text stays still
+  while the cursor moves through it. The cursor after the text goes where the
+  next letter will.
+- `RowShape` shapes whole words with Core Text and fits them to their cells.
+  `settleMarks` moves back the marks SF Arabic puts beside their letter.
+- Programs that shape Arabic themselves send presentation forms; the session
+  turns them back into letters (`Script`).
+
+A bug here gets a test in `Tests/RashidCoreTests` first. The BiDi Inspector
+(⌥⌘I) shows what was decided for a line.
+
+## Building and running
+
+`make help` lists the targets. SwiftUI's macros need Xcode, not the Command
+Line Tools; the Makefile and the scripts set `DEVELOPER_DIR` themselves.
+
+**Run it with `scripts/run.sh`** when developing. A development build keeps
+its settings in `build/data`:
+`defaults read "$PWD/build/data/dev.nuclis.rashid"`. Deleting `build/` forgets
+them. Only `scripts/bundle.sh --release` makes a bundle that uses the Mac's
+own places; `scripts/dmg.sh` refuses anything else. `make install` replaces
+the user's own Rashid: only when they ask.
+
+## Testing it yourself
+
+A development build can be driven from a file, without the keyboard and
+without taking the focus from the user:
+
+```bash
+build/Rashid.app/Contents/MacOS/Rashid --script steps.txt
+```
+
+```
+window
+type echo مرحبا
+key enter
+action splitRight
+wait 0.5
+screen
+pause split
+quit
+```
+
+`window` prints the number for `screencapture -x -o -l<number> file.png`; take
+the picture at a `pause`. All the steps are listed in `Development.swift`. The
+script runs the user's real shell: use a scratch folder.
+
+A script can't check what needs the window in front: real clicks on buttons,
+the Arabic keyboard, dead keys. Ask the user for those.
