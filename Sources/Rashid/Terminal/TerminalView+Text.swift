@@ -24,7 +24,8 @@ extension TerminalView {
 
     func insert(pasted text: String) {
         typedKeys.clear()
-        guard session.paste(text) == .needsConfirmation else { return }
+        let waiting = send(pasted: text)
+        guard !waiting.isEmpty else { return }
         let alert = NSAlert()
         let lines = text.split(whereSeparator: \.isNewline).count
         alert.messageText = lines > 1 ? "Paste \(lines) lines?" : "Paste text that ends a line?"
@@ -32,8 +33,8 @@ extension TerminalView {
         alert.addButton(withTitle: "Paste")
         alert.addButton(withTitle: "Cancel")
         guard let window else { return }
-        alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { _ = self?.session.paste(text, confirmed: true) }
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { for session in waiting { _ = session.paste(text, confirmed: true) } }
         }
     }
 

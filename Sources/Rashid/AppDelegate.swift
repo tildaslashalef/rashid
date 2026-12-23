@@ -186,6 +186,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch action {
         case .newWindow, .settings, .biggerText, .smallerText, .actualSize: return true
         case .undoClose: return current?.workspace.canUndoClose ?? false
+        case .typeInAll:
+            item.state = current?.workspace.selected?.typesInAll == true ? .on : .off
+            return (current?.workspace.selected?.panes.count ?? 0) > 1
         case .splitRight: return current?.workspace.canSplit(.row) ?? false
         case .splitDown: return current?.workspace.canSplit(.column) ?? false
         default: return current != nil
@@ -233,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .moveDividerUp: workspace.moveDivider(.column, by: -step)
         case .moveDividerDown: workspace.moveDivider(.column, by: step)
         case .balanceSplits: workspace.balance()
+        case .typeInAll: if let tab = workspace.selected, tab.panes.count > 1 { tab.typesInAll.toggle() } else { NSSound.beep() }
         case .newTab: workspace.newTab()
         case .nextTab: workspace.stepTab(1)
         case .previousTab: workspace.stepTab(-1)

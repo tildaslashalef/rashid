@@ -108,6 +108,9 @@ struct PaneView: View {
                 Label("Password", systemImage: "lock.fill").font(.system(size: 12)).foregroundStyle(theme.accent).labelIconToTitleSpacing(4).fixedSize().padding(.leading, 6)
                     .accessibilityLabel("What you type is hidden")
             }
+            if tab.typesInAll, tab.zoomedID == nil {
+                Label("Typing in all", systemImage: "keyboard").labelStyle(CompactLabel(isNarrow: size.width < 420)).font(.system(size: 12)).foregroundStyle(theme.accent).fixedSize().padding(.leading, 6)
+            }
             if size.width > 380 || pane.ownDirection != nil { DirectionMenu(pane: pane) }
             Spacer(minLength: 0)
             HStack(spacing: 1) {
@@ -135,6 +138,17 @@ struct PaneView: View {
         workspace.activate(pane)
         body()
         workspace.focusActive()
+    }
+}
+
+/// Only its icon where there is little room.
+private struct CompactLabel: LabelStyle {
+    var isNarrow: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon
+            if !isNarrow { configuration.title }
+        }
     }
 }
 

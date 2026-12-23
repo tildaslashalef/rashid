@@ -65,6 +65,7 @@ final class Pane: Identifiable {
         finder.pane = self
         session.delegate = self
         view.delegate = self
+        view.companionSessions = { [weak self] in self.flatMap { pane in pane.workspace?.companions(of: pane).map(\.session) } ?? [] }
         readFacts()
     }
 

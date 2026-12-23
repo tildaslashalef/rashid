@@ -8,9 +8,11 @@ final class Tab: Identifiable {
     /// The name the user gave it.
     var name: String?
     var tree: PaneTree
-    var panes: [UUID: Pane]
+    var panes: [UUID: Pane] { didSet { if panes.count < 2 { typesInAll = false } } }
     var activeID: UUID
     var zoomedID: UUID?
+    /// What is typed in one pane goes to all of them.
+    var typesInAll = false
 
     init(_ pane: Pane) {
         tree = .pane(pane.id)
@@ -73,6 +75,13 @@ final class Workspace {
     // MARK: Activity
 
     func tab(of pane: Pane) -> Tab? { tabs.first { $0.panes[pane.id] != nil } }
+
+    /// The panes that get what is typed in this one. While one is zoomed the
+    /// others are out of sight, and get nothing.
+    func companions(of pane: Pane) -> [Pane] {
+        guard let tab = tab(of: pane), tab.typesInAll, tab.zoomedID == nil else { return [] }
+        return tab.panes.values.filter { $0 !== pane }
+    }
 
     /// The user can see the pane now.
     func isInView(_ pane: Pane) -> Bool {

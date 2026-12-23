@@ -31,7 +31,7 @@ enum MainMenu {
         full.keyEquivalentModifierMask = [.command, .control]
 
         let panes = menu("Panes", in: bar)
-        add([.zoomPane, .balanceSplits, .movePane, nil, .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, nil,
+        add([.zoomPane, .balanceSplits, .movePane, .typeInAll, nil, .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, nil,
              .moveDividerLeft, .moveDividerRight, .moveDividerUp, .moveDividerDown], to: panes)
 
         let window = menu("Window", in: bar)

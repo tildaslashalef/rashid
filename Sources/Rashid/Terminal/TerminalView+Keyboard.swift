@@ -14,13 +14,13 @@ extension TerminalView {
         if !modifiers.contains(.command) { block = nil }
         if modifiers.contains(.command) { typedKeys.clear(); pressCommand(key); return }
         if marked.length == 0, move(key) { typedKeys.clear(); return }
-        if modifiers.contains(.control), marked.length == 0 { typedKeys.clear(); session.press(key); return }
+        if modifiers.contains(.control), marked.length == 0 { typedKeys.clear(); send(key); return }
 
         if modifiers.contains(.option), marked.length == 0, sendsAlt {
             typedKeys.clear()
             key.optionIsAlt = true
             key.text = plain >= 0x20 && plain < 0xF700 ? event.characters(byApplyingModifiers: event.modifierFlags.intersection([.shift, .capsLock])) ?? "" : ""
-            session.press(key)
+            send(key)
             return
         }
 
@@ -33,11 +33,11 @@ extension TerminalView {
         typed = nil
         remember(event, typed: text, isComposed: wasComposing || marked.length > 0)
         if wasComposing || marked.length > 0 {
-            if !text.isEmpty { session.type(text) }
+            if !text.isEmpty { send(typed: text) }
             return
         }
         key.text = text
-        session.press(key)
+        send(key)
     }
 
     // MARK: The other keyboard
@@ -61,8 +61,8 @@ extension TerminalView {
     @objc func retypeWord(_ sender: Any?) {
         guard let wasRightToLeft = typedKeys.isRightToLeft, let keyboard = Keyboard.forLetters(rightToLeft: !wasRightToLeft),
               let change = typedKeys.retype(on: { keyboard.text($0, isShifted: $1) }) else { NSSound.beep(); return }
-        for _ in 0..<change.deletes { session.press(KeyPress(code: KeyCode.backspace, plain: 0x7F)) }
-        session.type(change.text)
+        for _ in 0..<change.deletes { send(KeyPress(code: KeyCode.backspace, plain: 0x7F)) }
+        send(typed: change.text)
         keyboard.select()
     }
 
@@ -90,13 +90,13 @@ extension TerminalView {
         if key.modifiers.isDisjoint(with: [.option, .control]) {
             guard let steps = CursorMotion.steps(side, row: screen.rows[cursor.row], order: orders[cursor.row], column: cursor.column) else { return false }
             press.code = steps < 0 ? KeyCode.left : KeyCode.right
-            for _ in 0..<abs(steps) { session.press(press) }
+            send(key, steps: Array(repeating: press, count: abs(steps)))
             return true
         }
         // By words: the other way inside Arabic.
         guard orders[cursor.row].isRightToLeft(cursor.column) else { return false }
         press.code = side == .left ? KeyCode.right : KeyCode.left
-        session.press(press)
+        send(key, steps: [press])
         return true
     }
 
@@ -110,7 +110,7 @@ extension TerminalView {
         case KeyCode.backspace: code = 32
         default: return
         }
-        session.press(KeyPress(code: code, modifiers: .control, plain: KeyCode.latin(code)?.unicodeScalars.first?.value ?? 0))
+        send(KeyPress(code: code, modifiers: .control, plain: KeyCode.latin(code)?.unicodeScalars.first?.value ?? 0))
     }
 }
 
@@ -122,7 +122,7 @@ extension TerminalView: @preconcurrency NSTextInputClient {
         marked = NSMutableAttributedString()
         needsDisplay = true
         // Outside a key press: dictation, or the character viewer.
-        if typed != nil { typed! += text } else if !text.isEmpty { typedKeys.clear(); session.type(text) }
+        if typed != nil { typed! += text } else if !text.isEmpty { typedKeys.clear(); send(typed: text) }
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

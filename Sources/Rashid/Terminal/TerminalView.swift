@@ -90,6 +90,8 @@ final class TerminalView: NSView {
     var typedKeys = TypedKeys()
     /// Typing here goes on with the keyboard it was left with.
     var remembersKeyboard = false
+    /// Those that get what is typed here too.
+    var companionSessions: () -> [TerminalSession] = { [] }
     private var keyboard: String?
 
     // The mouse.

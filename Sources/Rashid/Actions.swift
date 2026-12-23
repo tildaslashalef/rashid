@@ -58,7 +58,7 @@ extension KeyModifiers {
 enum Action: String, CaseIterable, Identifiable {
     case splitRight, splitDown, zoomPane, movePane, closePane, undoClose
     case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
-    case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
+    case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits, typeInAll
     case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
     case newWindow
     case copy, copyWithColors, paste, selectAll, selectWithKeys, find, findNext, findPrevious
@@ -91,6 +91,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .moveDividerUp: (.panes, "Move Divider Up", "ctrl+cmd+up")
         case .moveDividerDown: (.panes, "Move Divider Down", "ctrl+cmd+down")
         case .balanceSplits: (.panes, "Balance Splits", "ctrl+cmd+=")
+        case .typeInAll: (.panes, "Type in All Panes", "shift+cmd+i")
         case .newTab: (.tabs, "New Tab", "cmd+t")
         case .nextTab: (.tabs, "Next Tab", "shift+cmd+]")
         case .previousTab: (.tabs, "Previous Tab", "shift+cmd+[")
