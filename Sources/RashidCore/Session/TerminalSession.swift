@@ -12,6 +12,8 @@ public protocol TerminalSessionDelegate: AnyObject {
     func sessionDidChangeTitle(_ session: TerminalSession)
     func sessionDidRing(_ session: TerminalSession)
     func session(_ session: TerminalSession, didCopy text: String)
+    /// The program or the shell said what it is doing.
+    func session(_ session: TerminalSession, didReport event: SessionEvent)
     /// The program ended.
     func sessionDidEnd(_ session: TerminalSession)
 }
@@ -96,6 +98,10 @@ public final class TerminalSession: @unchecked Sendable {
     /// Who marks where the input starts: nobody yet, the session, or the shell.
     private enum Marks { case none, own, shell }
     private var marks = Marks.none
+    /// The session is writing a mark of its own.
+    private var isMarking = false
+    /// The shell marks its commands, so their start and end are known.
+    private let marksCommands = Atomic(false)
 
     /// Rows above the screen that a snapshot includes.
     static let overscan = 6
@@ -231,12 +237,74 @@ public final class TerminalSession: @unchecked Sendable {
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, unsafeBitCast(copy, to: UnsafeRawPointer.self))
 
+        listenToReports()
+
         var lines = scrollback
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
         var overscan = GhosttyRenderStateOverscan(above: UInt16(Self.overscan), below: 0)
         ghostty_render_state_set(renderState, GHOSTTY_RENDER_STATE_OPT_OVERSCAN, &overscan)
         applyColors()
     }
+
+    private func tell(_ event: SessionEvent) {
+        DispatchQueue.main.async { self.delegate?.session(self, didReport: event) }
+    }
+
+    private func listenToReports() {
+        let status: GhosttyTerminalProgramStatusFn = { _, userdata, report in
+            guard let report = report?.pointee else { return }
+            let state: SessionEvent.Report.State? = switch report.state {
+            case GHOSTTY_PROGRAM_STATUS_STATE_IDLE: .idle
+            case GHOSTTY_PROGRAM_STATUS_STATE_WORKING: .working
+            case GHOSTTY_PROGRAM_STATUS_STATE_DONE: .done
+            case GHOSTTY_PROGRAM_STATUS_STATE_BLOCKED: .blocked
+            case GHOSTTY_PROGRAM_STATUS_STATE_ERROR: .error
+            case GHOSTTY_PROGRAM_STATUS_STATE_CLEAR: .clear
+            default: nil
+            }
+            guard let state else { return }
+            let title = TerminalSession.string(report.title), message = TerminalSession.string(report.message)
+            TerminalSession.from(userdata).tell(.report(.init(state, id: TerminalSession.string(report.id), percent: report.progress < 0 ? nil : Int(report.progress),
+                                                             message: message.isEmpty ? title : message)))
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS, unsafeBitCast(status, to: UnsafeRawPointer.self))
+
+        let progress: GhosttyTerminalProgressReportFn = { _, userdata, report in
+            guard let report = report?.pointee else { return }
+            let new: SessionEvent.Progress = switch report.state {
+            case GHOSTTY_TERMINAL_PROGRESS_STATE_SET: .percent(min(max(Int(report.progress), 0), 100))
+            case GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR: .failed
+            case GHOSTTY_TERMINAL_PROGRESS_STATE_INDETERMINATE: .busy
+            case GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE: .paused
+            default: .none
+            }
+            TerminalSession.from(userdata).tell(.progress(new))
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, unsafeBitCast(progress, to: UnsafeRawPointer.self))
+
+        let notification: GhosttyTerminalDesktopNotificationFn = { _, userdata, notification in
+            guard let notification = notification?.pointee else { return }
+            TerminalSession.from(userdata).tell(.notification(title: TerminalSession.string(notification.title), body: TerminalSession.string(notification.body)))
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(notification, to: UnsafeRawPointer.self))
+
+        let prompt: GhosttyTerminalSemanticPromptFn = { _, userdata, event in
+            let session = TerminalSession.from(userdata)
+            guard let event = event?.pointee, !session.isMarking else { return }
+            switch event.kind {
+            case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START: session.tell(.promptStarted)
+            case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START:
+                session.marksCommands.store(true, ordering: .relaxed)
+                session.tell(.commandStarted)
+            case GHOSTTY_SEMANTIC_PROMPT_COMMAND_END: session.tell(.commandEnded(exitCode: event.has_exit_code ? Int(event.exit_code) : nil))
+            default: break
+            }
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(prompt, to: UnsafeRawPointer.self))
+    }
+
+    /// The shell says itself when a command starts and ends.
+    public var reportsCommands: Bool { marksCommands.load(ordering: .relaxed) }
 
     private func applyColors() {
         func rgb(_ color: RGB) -> GhosttyColorRgb { GhosttyColorRgb(r: color.r, g: color.g, b: color.b) }
@@ -398,7 +466,9 @@ public final class TerminalSession: @unchecked Sendable {
             var ground = false
             guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_VT_GROUND, &ground) == GHOSTTY_SUCCESS, ground else { return }
             let bytes = Array("\u{1B}]133;\(kind)\u{07}".utf8)
+            isMarking = true
             ghostty_terminal_vt_write(terminal, bytes, bytes.count)
+            isMarking = false
         }
         if marks == .own {
             if ending { mark("C"); marks = .none }
@@ -483,6 +553,26 @@ public final class TerminalSession: @unchecked Sendable {
             var target = GhosttyTerminalScrollViewport()
             target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA
             target.value.delta = lines
+            ghostty_terminal_scroll_viewport(terminal, target)
+        }
+        notify()
+    }
+
+    public enum Place: Sendable { case top, bottom, row(Int), previousPrompt, nextPrompt }
+
+    public func scroll(to place: Place) {
+        lock.withLock {
+            var target = GhosttyTerminalScrollViewport()
+            switch place {
+            case .top: target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP
+            case .bottom: target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM
+            case .row(let row):
+                target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
+                target.value.row = max(0, row)
+            case .previousPrompt, .nextPrompt:
+                target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT
+                if case .nextPrompt = place { target.value.delta_prompt = 1 } else { target.value.delta_prompt = -1 }
+            }
             ghostty_terminal_scroll_viewport(terminal, target)
         }
         notify()
@@ -661,14 +751,76 @@ public final class TerminalSession: @unchecked Sendable {
         lock.withLock { text(nil) ?? "" }
     }
 
-    private func text(_ selection: GhosttySelection?) -> String? {
+    /// Every line it holds, wrapped rows joined, for searching.
+    public func lines() -> [TextSearch.Line] {
+        let (text, wraps): (String, [Bool]) = lock.withLock {
+            guard let text = text(nil, joinsRows: false) else { return ("", []) }
+            var bar = GhosttyTerminalScrollbar()
+            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+            let wraps = (0..<Int(bar.total)).map { row -> Bool in
+                guard var reference = reference(Position(row: row, column: 0)) else { return false }
+                var raw: GhosttyRow = 0
+                var wraps = false
+                guard ghostty_grid_ref_row(&reference, &raw) == GHOSTTY_SUCCESS else { return false }
+                ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wraps)
+                return wraps
+            }
+            return (text, wraps)
+        }
+        var lines: [TextSearch.Line] = []
+        var isOpen = false
+        for (row, part) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if isOpen { lines[lines.count - 1].text += part; lines[lines.count - 1].rows += 1 } else { lines.append(.init(row: row, rows: 1, text: String(part))) }
+            isOpen = wraps.indices.contains(row) && wraps[row]
+        }
+        return lines
+    }
+
+    /// The address a program gave the text of a cell (OSC 8).
+    public func link(at position: Position) -> String? {
+        lock.withLock {
+            guard var reference = reference(position) else { return nil }
+            var count = 0
+            guard ghostty_grid_ref_hyperlink_uri(&reference, nil, 0, &count) == GHOSTTY_OUT_OF_SPACE, count > 0, count < 1 << 14 else { return nil }
+            var bytes = [UInt8](repeating: 0, count: count)
+            guard ghostty_grid_ref_hyperlink_uri(&reference, &bytes, bytes.count, &count) == GHOSTTY_SUCCESS else { return nil }
+            return String(decoding: bytes.prefix(count), as: UTF8.self)
+        }
+    }
+
+    /// What the last command printed, for a shell that marks its commands.
+    public var lastOutput: String? {
+        lock.withLock {
+            var bar = GhosttyTerminalScrollbar()
+            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+            var row = Int(bar.total) - 1
+            var isAbovePrompt = false
+            while row >= 0 {
+                defer { row -= 1 }
+                guard var reference = reference(Position(row: row, column: 0)) else { continue }
+                var cell: GhosttyCell = 0
+                var role = GHOSTTY_CELL_SEMANTIC_OUTPUT
+                guard ghostty_grid_ref_cell(&reference, &cell) == GHOSTTY_SUCCESS else { continue }
+                ghostty_cell_get(cell, GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &role)
+                if role != GHOSTTY_CELL_SEMANTIC_OUTPUT { isAbovePrompt = true; continue }
+                guard isAbovePrompt else { continue }
+                var selection = GhosttySelection()
+                guard ghostty_terminal_select_output(terminal, &reference, &selection) == GHOSTTY_SUCCESS else { continue }
+                if let text = text(selection), !text.isEmpty { return text }
+            }
+            return nil
+        }
+    }
+
+    private func text(_ selection: GhosttySelection?, joinsRows: Bool = true) -> String? {
         var formatter: GhosttyFormatter?
         guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else { return nil }
         defer { ghostty_formatter_free(formatter) }
         var plain = GHOSTTY_FORMATTER_FORMAT_PLAIN
         var yes = true
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &plain)
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &yes)
+        var unwraps = joinsRows
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &unwraps)
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &yes)
         if var selection { ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection) }
         var pointer: UnsafeMutablePointer<UInt8>?

@@ -80,6 +80,13 @@ final class Settings {
     var keepsTextReadable: Bool { didSet { defaults.set(keepsTextReadable, forKey: "terminal.keepsTextReadable") } }
     var scrollback: Int { didSet { defaults.set(scrollback, forKey: "terminal.scrollback") } }
     var splitFolder: SplitFolder { didSet { defaults.set(splitFolder.rawValue, forKey: "terminal.splitFolder") } }
+    var marksTabs: Bool { didSet { defaults.set(marksTabs, forKey: "notifications.marksTabs") } }
+    var showsNotifications: Bool { didSet { defaults.set(showsNotifications, forKey: "notifications.shows") } }
+    var badgesDock: Bool { didSet { defaults.set(badgesDock, forKey: "notifications.badgesDock") } }
+    var playsSounds: Bool { didSet { defaults.set(playsSounds, forKey: "notifications.playsSounds") } }
+    var soundsBell: Bool { didSet { defaults.set(soundsBell, forKey: "notifications.soundsBell") } }
+    /// Seconds after which the end of a command is worth telling; 0 for never.
+    var longCommand: Int { didSet { defaults.set(longCommand, forKey: "notifications.longCommand") } }
     var asksBeforeClosing: Bool { didSet { defaults.set(asksBeforeClosing, forKey: "general.asksBeforeClosing") } }
 
     var direction: TextDirection { didSet { defaults.set(direction.rawValue, forKey: "arabic.direction") } }
@@ -155,6 +162,12 @@ final class Settings {
         keepsTextReadable = flag("terminal.keepsTextReadable", true)
         scrollback = AppData.defaults.object(forKey: "terminal.scrollback") as? Int ?? 10_000
         splitFolder = choice("terminal.splitFolder", .same)
+        marksTabs = flag("notifications.marksTabs", true)
+        showsNotifications = flag("notifications.shows", true)
+        badgesDock = flag("notifications.badgesDock", true)
+        playsSounds = flag("notifications.playsSounds", true)
+        soundsBell = flag("notifications.soundsBell", true)
+        longCommand = AppData.defaults.object(forKey: "notifications.longCommand") as? Int ?? 30
         asksBeforeClosing = flag("general.asksBeforeClosing", true)
         direction = choice("arabic.direction", .automatic)
         arabicStart = choice("arabic.start", .right)

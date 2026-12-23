@@ -46,6 +46,8 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         workspace.focusActive()
     }
 
+    func windowDidBecomeKey(_ notification: Notification) { workspace.seePanes() }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         let running = workspace.runningPrograms
         guard Settings.shared.asksBeforeClosing, !running.isEmpty else { return true }

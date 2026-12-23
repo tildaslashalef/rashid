@@ -3,7 +3,7 @@ import RashidCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, interface, themes, terminal, colors, cursor, shortcuts
+    case general, interface, themes, terminal, colors, cursor, shortcuts, notifications
 
     var id: String { rawValue }
 
@@ -16,10 +16,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .colors: "Colors"
         case .cursor: "Cursor"
         case .shortcuts: "Shortcuts"
+        case .notifications: "Notifications"
         }
     }
 
-    static let groups: [[SettingsPage]] = [[.general], [.interface, .themes], [.terminal, .shortcuts]]
+    static let groups: [[SettingsPage]] = [[.general], [.interface, .themes], [.terminal, .shortcuts, .notifications]]
 
     /// The page that leads to this one, when the sidebar doesn't.
     var parent: SettingsPage? { self == .colors || self == .cursor ? .terminal : nil }
@@ -35,6 +36,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Bold text uses bright colors"]
         case .cursor: ["Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape"]
         case .shortcuts: Action.allCases.map(\.title)
+        case .notifications: ["Mark the tab", "Show a notification", "Badge the Dock icon", "Play a sound", "Tell me when a command took longer than", "The bell makes a sound"]
         }
     }
 }
@@ -88,6 +90,7 @@ final class SettingsNavigation {
 private struct SettingsView: View {
     var navigation: SettingsNavigation
     @State private var query = ""
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         NavigationSplitView {
@@ -119,6 +122,7 @@ private struct SettingsView: View {
                 }
         }
         .frame(width: 780, height: 620)
+        .environment(\.theme, .chosen(isDark: scheme == .dark))
     }
 
     @ViewBuilder private var page: some View {
@@ -130,6 +134,7 @@ private struct SettingsView: View {
         case .colors: ColorsPage()
         case .cursor: CursorPage()
         case .shortcuts: ShortcutsPage()
+        case .notifications: NotificationsPage()
         }
     }
 

@@ -23,6 +23,8 @@ final class Harness: TerminalSessionDelegate {
     func sessionDidChangeTitle(_ session: TerminalSession) {}
     func sessionDidRing(_ session: TerminalSession) {}
     func session(_ session: TerminalSession, didCopy text: String) { copied = text }
+    var events: [SessionEvent] = []
+    func session(_ session: TerminalSession, didReport event: SessionEvent) { events.append(event) }
     func sessionDidEnd(_ session: TerminalSession) { ended = true }
 
     func wait(_ what: String = "", until done: () -> Bool) async throws {
@@ -59,6 +61,39 @@ final class Harness: TerminalSessionDelegate {
         for letter in "مرحبا" { harness.session.press(KeyPress(code: 0, text: String(letter), plain: letter.unicodeScalars.first!.value)) }
         harness.session.press(KeyPress(code: KeyCode.enter, text: "\r", plain: 13))
         try await harness.wait("the echo") { harness.lines.prefix(2) == ["مرحبا", "مرحبا"] }
+    }
+
+    @Test func whatProgramsReportIsHeard() async throws {
+        let message = Data("نفّذ؟".utf8).base64EncodedString()
+        let text = "\u{1B}]7501;state=blocked:kind=permission:msg=\(message)\u{7}\u{1B}]9;4;1;25\u{7}\u{1B}]777;notify;البناء;اكتمل\u{7}\u{1B}]133;C\u{7}\u{1B}]133;D;3\u{7}"
+        let harness = try Harness("/usr/bin/printf", ["%s", text])
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.events == [.report(.init(.blocked, message: "نفّذ؟")), .progress(.percent(25)), .notification(title: "البناء", body: "اكتمل"),
+                                   .commandStarted, .commandEnded(exitCode: 3)])
+    }
+
+    @Test func everyLineIsSearchedInItsRow() async throws {
+        let harness = try Harness("/bin/sh", ["-c", "for i in $(seq 1 30); do echo line $i; done; echo; echo 'السلام عليكم ورحمة الله وبركاته يا أصدقاء من كل مكان'; echo end"], columns: 20, rows: 6)
+        try await harness.wait("the end") { harness.ended }
+        let lines = harness.session.lines()
+        #expect(lines[4].text == "line 5" && lines[4].row == 4)
+        let arabic = try #require(lines.first { $0.text.hasPrefix("السلام") })
+        #expect(arabic.row == 31 && arabic.rows == 3)
+        #expect(lines.first { $0.text == "end" }?.row == 34)
+        // A match in the scrollback can be scrolled to, and is there.
+        harness.session.scroll(to: .row(4))
+        let screen = try #require(harness.session.snapshot())
+        #expect(TextSearch("LINE 5")!.columns(in: screen.rows[screen.above...screen.above]).first?.first?.columns == 0...5)
+    }
+
+    @Test func theLastOutputAndLinksAreKnown() async throws {
+        let mark = "\u{1B}]133;", end = "\u{7}"
+        let text = "\(mark)A\(end)$ \(mark)B\(end)ls\r\n\(mark)C\(end)one\r\ntwo\r\n\(mark)D;0\(end)\(mark)A\(end)$ \(mark)B\(end)\u{1B}]8;;https://example.com/x\(end)here\u{1B}]8;;\(end)"
+        let harness = try Harness("/usr/bin/printf", ["%s", text])
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.session.lastOutput == "one\ntwo")
+        #expect(harness.session.link(at: .init(row: 3, column: 3)) == "https://example.com/x")
+        #expect(harness.session.link(at: .init(row: 1, column: 1)) == nil)
     }
 
     @Test func optionCanBeAlt() async throws {

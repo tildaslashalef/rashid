@@ -81,11 +81,14 @@ private struct TabButton: View {
     var body: some View {
         let isSelected = workspace.selectedID == tab.id
         Button { workspace.select(tab) } label: {
-            Text(tab.title)
-                .font(.system(size: 13, weight: isSelected ? .medium : .regular))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(isSelected || isHovered ? theme.text : theme.muted)
+            HStack(spacing: 6) {
+                if Settings.shared.marksTabs, let activity = tab.activity { ActivityMark(activity: activity, percent: tab.percent) }
+                Text(tab.title)
+                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(isSelected || isHovered ? theme.text : theme.muted)
+            }
                 .padding(.horizontal, 14)
                 .frame(minWidth: 52, maxWidth: 220)
                 .frame(height: 28)

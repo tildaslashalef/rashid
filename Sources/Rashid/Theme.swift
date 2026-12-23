@@ -49,7 +49,7 @@ struct Theme: Equatable {
     let isDark: Bool
     /// The background of the terminal, and what the window's glass is tinted with.
     private let ground, frame: OKLCH
-    private let ink, soft, strong, warning: RGB
+    private let ink, soft, strong, bad, good, caution: RGB
 
     /// The chosen theme for a light or a dark screen.
     static func chosen(isDark: Bool) -> Theme { Theme(Settings.shared.theme(isDark: isDark)) }
@@ -72,7 +72,9 @@ struct Theme: Equatable {
         }
         soft = mixed(terminal.foreground, terminal.background, 0.24).readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
         strong = terminal.ansi[terminal.accent].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
-        warning = terminal.ansi[1].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
+        bad = terminal.ansi[1].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
+        good = terminal.ansi[2].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
+        caution = terminal.ansi[3].readable(on: behind, atLeast: 4.5, towards: terminal.foreground)
     }
 
     private func pick(_ light: OKLCH, _ dark: OKLCH) -> Color { (isDark ? dark : light).color }
@@ -101,7 +103,9 @@ struct Theme: Equatable {
         return Color(strong.contrast(with: dark) > strong.contrast(with: light) ? dark : light)
     }
     var mark: Color { accent.opacity(isDark ? 0.15 : 0.13) }
-    var red: Color { Color(warning) }
+    var red: Color { Color(bad) }
+    var green: Color { Color(good) }
+    var yellow: Color { Color(caution) }
 
     /// What the terminal draws with, by the theme and the settings.
     var palette: Palette {

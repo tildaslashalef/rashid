@@ -27,6 +27,7 @@ struct SettingsIcon: View {
         case .themes: AnyShapeStyle(AngularGradient(colors: [30, 85, 150, 215, 265, 325, 390].map { OKLCH(0.72, 0.15, $0).color }, center: .center))
         case .terminal, .colors, .cursor: gradient(OKLCH(0.34, 0.02, 215), OKLCH(0.20, 0.02, 230))
         case .shortcuts: gradient(OKLCH(0.62, 0.012, 250), OKLCH(0.42, 0.014, 250))
+        case .notifications: gradient(OKLCH(0.74, 0.17, 45), OKLCH(0.60, 0.21, 28))
         case .general: gradient(OKLCH(0.76, 0.01, 240), OKLCH(0.55, 0.014, 240))
         }
         return Rectangle().fill(style)
@@ -36,6 +37,7 @@ struct SettingsIcon: View {
         switch page {
         case .general: symbol("gearshape.fill", 13)
         case .shortcuts: symbol("command", 12)
+        case .notifications: symbol("bell.fill", 11.5)
         case .interface: windowPicture
         case .themes:
             Circle().fill(.white).frame(width: 10, height: 10)

@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return handle(event)
         }
         followSettings()
+        Notifier.shared.start()
         newWindow()
         if Development.isScripted { Development.run(self) } else { NSApp.activate() }
     }
@@ -58,17 +59,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.show()
     }
 
+    /// Goes to a pane, wherever it is.
+    func reveal(_ id: UUID) {
+        for window in windows {
+            guard let pane = window.workspace.tabs.lazy.compactMap({ $0.panes[id] }).first else { continue }
+            NSApp.activate()
+            window.window.makeKeyAndOrderFront(nil)
+            window.workspace.reveal(pane)
+            return
+        }
+    }
+
+    /// Goes to the pane that needs the user most.
+    private func goToActivity() {
+        let panes = windows.flatMap(\.workspace.tabs).flatMap(\.panes.values).filter { ($0.activity ?? .working) != .working }
+        guard let pane = panes.max(by: { ($0.activity ?? .done) < ($1.activity ?? .done) }) else { NSSound.beep(); return }
+        reveal(pane.id)
+    }
+
     /// Applies each change in Settings to everything open.
     private func followSettings() {
         withObservationTracking {
             let settings = Settings.shared
             _ = (settings.appearance, settings.font, settings.cursor, settings.optionKey, settings.direction, settings.arabicStart, settings.arrowsFollowScreen, settings.shortcuts)
-            _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.isDisplayP3, settings.hasThickStrokes)
+            _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.isDisplayP3, settings.hasThickStrokes, settings.badgesDock)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 NSApp.appearance = Settings.shared.nsAppearance
                 NSApp.mainMenu = MainMenu.make()
                 guard let self else { return }
+                Notifier.shared.updateBadge()
                 self.windows.flatMap(\.workspace.allPanes).forEach { $0.apply(Settings.shared) }
                 self.followSettings()
             }
@@ -120,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch action {
         case .newWindow: newWindow(); return
         case .settings: SettingsWindow.toggle(); return
+        case .goToActivity: goToActivity(); return
         case .biggerText: settings.fontSize = min(settings.fontSize + 1, Settings.fontSizes.upperBound); return
         case .smallerText: settings.fontSize = max(settings.fontSize - 1, Settings.fontSizes.lowerBound); return
         case .actualSize: settings.fontSize = Settings.usualFontSize; return

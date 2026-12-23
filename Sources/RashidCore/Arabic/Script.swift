@@ -61,6 +61,11 @@ enum Script {
 
     static func isMarkOfDirection(_ scalar: UInt32) -> Bool { scalar == 0x200E || scalar == 0x200F }
 
+    /// Any character that changes the direction of the text around it.
+    static func controlsDirection(_ scalar: UInt32) -> Bool {
+        isMarkOfDirection(scalar) || scalar == 0x061C || (0x202A...0x202E).contains(scalar) || (0x2066...0x2069).contains(scalar)
+    }
+
     /// A vertical line that separates columns: the box-drawing ones.
     static func isColumnRule(_ scalar: UInt32) -> Bool {
         switch scalar {

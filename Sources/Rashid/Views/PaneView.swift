@@ -61,6 +61,9 @@ struct PaneView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
+            if tab.panes.count > 1, Settings.shared.marksTabs, let activity = pane.activity {
+                ActivityMark(activity: activity, percent: pane.percent).padding(.trailing, 2)
+            }
             Text(pane.title)
                 .font(.system(size: 13, weight: isActive ? .semibold : .medium))
                 .foregroundStyle(isActive ? theme.text : theme.muted)

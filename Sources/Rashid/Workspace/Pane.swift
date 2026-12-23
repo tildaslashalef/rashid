@@ -25,6 +25,12 @@ final class Pane: Identifiable {
     private var inspectedRow: Int? { didSet { view.inspectedRow = inspectedRow; updateInspection() } }
     @ObservationIgnored private var factsPending = false
 
+    /// What its programs say they are doing.
+    private(set) var activity: Activity?
+    private(set) var percent: Int?
+    @ObservationIgnored private var tracker = ActivityTracker()
+    @ObservationIgnored private var wasBusy = false
+
     var direction: TextDirection { ownDirection ?? Settings.shared.direction }
 
     /// Gives the pane a direction of its own, unless it is the usual one.
@@ -66,6 +72,31 @@ final class Pane: Identifiable {
 
     private func applyDirection() { view.direction = direction }
 
+    // MARK: Activity
+
+    private func take(_ event: SessionEvent) {
+        tracker.longCommand = Settings.shared.longCommand > 0 ? TimeInterval(Settings.shared.longCommand) : nil
+        tell(tracker.take(event))
+    }
+
+    private func tell(_ alert: ActivityTracker.Alert?) {
+        if workspace?.isInView(self) == true { tracker.see() } else if let alert { Notifier.shared.tell(alert, from: self) }
+        showActivity()
+    }
+
+    /// The user is looking at it.
+    func see() {
+        guard activity != nil else { return }
+        tracker.see()
+        showActivity()
+        Notifier.shared.forget(self)
+    }
+
+    private func showActivity() {
+        if activity != tracker.activity { activity = tracker.activity; Notifier.shared.updateBadge() }
+        if percent != tracker.percent { percent = tracker.percent }
+    }
+
     private func updateInspection() { inspection = inspectedRow.flatMap { view.inspect(row: $0) } }
 
     /// The title and the folder, read a little after output so that a busy
@@ -77,8 +108,16 @@ final class Pane: Identifiable {
             guard let self else { return }
             factsPending = false
             // A shell's own title repeats the folder, which is shown already.
-            let program = session.programName
-            let name = session.isBusy && !session.title.isEmpty ? session.title : program
+            let program = session.programName, isBusy = session.isBusy
+            // For a shell that doesn't mark its commands.
+            if isBusy != wasBusy {
+                wasBusy = isBusy
+                if !session.reportsCommands {
+                    take(isBusy ? .commandStarted : .commandEnded(exitCode: nil))
+                    if !isBusy { take(.promptStarted) }
+                }
+            }
+            let name = isBusy && !session.title.isEmpty ? session.title : program
             if !name.isEmpty, name != title { title = name }
             let folder = (session.directory ?? "").replacing(/^\/Users\/[^\/]+/, with: { match in
                 String(match.output) == NSHomeDirectory() ? "~" : String(match.output)
@@ -91,7 +130,15 @@ final class Pane: Identifiable {
 extension Pane: TerminalSessionDelegate {
     func sessionDidUpdate(_ session: TerminalSession) { view.scheduleRefresh() }
     func sessionDidChangeTitle(_ session: TerminalSession) { readFacts() }
-    func sessionDidRing(_ session: TerminalSession) { NSSound.beep() }
+    func sessionDidRing(_ session: TerminalSession) {
+        if Settings.shared.soundsBell { NSSound.beep() }
+        // Without a notification: shells ring for every small thing.
+        guard workspace?.isInView(self) != true else { return }
+        _ = tracker.ring()
+        showActivity()
+    }
+
+    func session(_ session: TerminalSession, didReport event: SessionEvent) { take(event) }
 
     func session(_ session: TerminalSession, didCopy text: String) {
         NSPasteboard.general.clearContents()

@@ -20,6 +20,10 @@ final class Tab: Identifiable {
 
     var active: Pane { panes[activeID]! }
 
+    /// What matters most of what its panes are doing.
+    var activity: Activity? { panes.values.compactMap(\.activity).max() }
+    var percent: Int? { panes.values.compactMap(\.percent).first }
+
     var title: String {
         if let name { return name }
         let folder = (active.path as NSString).lastPathComponent
@@ -57,6 +61,28 @@ final class Workspace {
     var runningPrograms: [String] { allPanes.filter(\.session.isBusy).map(\.session.programName) }
     var allPanes: [Pane] { tabs.flatMap { $0.panes.values } + closed.map(\.pane) }
 
+    // MARK: Activity
+
+    func tab(of pane: Pane) -> Tab? { tabs.first { $0.panes[pane.id] != nil } }
+
+    /// The user can see the pane now.
+    func isInView(_ pane: Pane) -> Bool {
+        guard let tab = selected, tab.panes[pane.id] != nil, tab.zoomedID == nil || tab.zoomedID == pane.id else { return false }
+        return Development.actsActive || NSApp.isActive && window?.isKeyWindow == true
+    }
+
+    /// Takes the marks off the panes in view.
+    func seePanes() {
+        for pane in selected?.panes.values ?? [:].values where isInView(pane) { pane.see() }
+    }
+
+    func reveal(_ pane: Pane) {
+        guard let tab = tab(of: pane) else { return }
+        tab.activeID = pane.id
+        if tab.zoomedID != nil { tab.zoomedID = pane.id }
+        select(tab)
+    }
+
     // MARK: Tabs
 
     @discardableResult
@@ -86,6 +112,7 @@ final class Workspace {
 
     func select(_ tab: Tab) {
         selectedID = tab.id
+        seePanes()
         focusActive()
     }
 

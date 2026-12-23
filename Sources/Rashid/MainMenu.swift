@@ -38,7 +38,7 @@ enum MainMenu {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        add([.nextTab, .previousTab, .goToTab, .renameTab], to: window)
+        add([.nextTab, .previousTab, .goToTab, .goToActivity, .renameTab], to: window)
         NSApp.windowsMenu = window
         return bar
     }
