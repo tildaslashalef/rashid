@@ -276,9 +276,9 @@ private struct Sample: View {
     @Environment(\.displayScale) private var scale
 
     static let typography: [[Piece]] = [
-        [Piece(text: "~/matjar", color: 4), Piece(text: " main ", color: 5), Piece(text: "$ swift build && swift test")],
+        [Piece(text: "~/foobar", color: 4), Piece(text: " main ", color: 5), Piece(text: "$ swift build && swift test")],
         [Piece(text: "Cart.swift:4: "), Piece(text: "warning: ", color: 3), Piece(text: "'total()' is deprecated")],
-        [Piece(text: "الدالة applyCoupon تقرّب سعر كل منتج قبل جمع الأسعار")],
+        [Piece(text: "القاهرة Cairo مدينة لا تنام على ضفاف النيل")],
         [Piece(text: "العَرَبِيَّةُ لُغَةٌ جَمِيلَةٌ", color: 2, isBold: true)],
     ]
     static let cursor: [[Piece]] = [[Piece(text: "$ ", color: 4), Piece(text: "echo مرحبا")]]
