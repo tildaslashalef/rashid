@@ -84,6 +84,15 @@ picture; the screen shows it at its next refresh. Numbers from another Mac can't
 compared with these, but two versions on the same Mac can:
 `make perf ARGS="--against HEAD~1"`.
 
+## Download
+
+Get the disk image from [Releases](https://github.com/tildaslashalef/rashid/releases),
+open it and drag Rashid to Applications. It needs a Mac with Apple silicon and
+macOS 26 or later.
+
+Rashid isn't notarized by Apple, so macOS stops it the first time. Open it once, then
+go to System Settings, Privacy & Security, and choose **Open Anyway**.
+
 ## Building
 
 You need Xcode 26 or later and [Zig](https://ziglang.org/download) 0.17. The
