@@ -67,7 +67,8 @@ public struct ScreenRow: Equatable, Sendable {
     public init(_ text: String, columns: Int, wraps: Bool = false, continues: Bool = false) {
         var cells: [Cell] = []
         for scalar in text.unicodeScalars {
-            if scalar.properties.canonicalCombiningClass != .notReordered, !cells.isEmpty {
+            // The joiners have no place of their own either.
+            if scalar.properties.canonicalCombiningClass != .notReordered || (0x200C...0x200D).contains(scalar.value), !cells.isEmpty {
                 cells[cells.count - 1].marks.append(scalar.value)
             } else {
                 cells.append(Cell(scalar: scalar.value))

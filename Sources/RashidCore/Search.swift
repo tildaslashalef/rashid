@@ -34,7 +34,8 @@ public enum Folding {
         var found: [Unicode.Scalar] = []
         for part in String(scalar).lowercased().decomposedStringWithCanonicalMapping.unicodeScalars {
             switch part {
-            case "ـ": break
+            // Neither a stretched line nor a joiner is typed when looking.
+            case "ـ", "\u{200C}", "\u{200D}": break
             // Persian and Urdu have their own yeh, kaf and heh.
             case "ى", "ی": found.append("ي")
             case "ک": found.append("ك")
