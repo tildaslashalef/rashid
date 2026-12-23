@@ -15,7 +15,7 @@ final class Harness: TerminalSessionDelegate {
     init(_ program: String, _ arguments: [String] = [], columns: Int = 40, rows: Int = 10, scrollback: Int = 1000) throws {
         let environment = ["TERM": "xterm-256color", "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin", "HOME": NSTemporaryDirectory(), "PS1": "$ "]
         session = try TerminalSession(launch: .init(program: program, arguments: [program] + arguments, environment: environment, directory: "/private/tmp"),
-                                      columns: columns, rows: rows, palette: testPalette, isDark: true, scrollback: scrollback)
+                                      columns: columns, rows: rows, palette: testPalette, isDark: true, scrollback: scrollback, quietTime: 0.2)
         session.delegate = self
     }
 
@@ -215,5 +215,55 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the start") { harness.lines.first?.hasPrefix("go") == true }
         harness.session.type(String(repeating: "x", count: 200_000))
         try await harness.wait("the count") { harness.session.allText.contains("200000") }
+    }
+
+    @Test func itSaysWhatItIs() async throws {
+        let ask = #"stty raw -echo; printf '\033[>q'; answer=$(dd bs=1 count=12 2>/dev/null | tr -d '\033'); stty sane; echo "answer:$answer""#
+        let harness = try Harness("/bin/sh", ["-c", ask])
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.session.allText.contains("answer:P>|rashid"))
+    }
+
+    /// After a full reset the input is marked again, and the title is gone.
+    @Test func aResetStartsOver() async throws {
+        let harness = try Harness("/bin/sh")
+        try await harness.wait("the prompt") { harness.lines.first?.hasPrefix("$") == true }
+        harness.session.type("printf '\\033]0;old\\007'\r")
+        try await harness.wait("the title") { harness.session.title == "old" }
+        harness.session.press(KeyPress(code: 0, text: "x", plain: 0x78))
+        #expect(harness.session.marks == .own)
+        harness.session.press(KeyPress(code: KeyCode.backspace, plain: 0x7F))
+        harness.session.type("printf '\\033c'\r")
+        try await harness.wait("the reset") { harness.session.title == "" && harness.session.marks == .none }
+        harness.session.terminate()
+    }
+
+    @Test func aProgramChoosesThePointer() async throws {
+        let harness = try Harness("/usr/bin/printf", ["\u{1B}]22;pointer\u{07}"])
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.session.snapshot()?.pointer == .link)
+    }
+
+    /// The 240 colours after the first 16 come from the theme, or are the
+    /// usual ones. Color 21 is the cube's strongest blue.
+    @Test func allColorsCanComeFromTheTheme() async throws {
+        let harness = try Harness("/usr/bin/printf", ["\u{1B}[38;5;21mx\u{1B}[38;5;1my"])
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.session.snapshot()?.rows.last { $0.textEnd > 0 }?.cells[0].foreground == RGB(0, 0, 255))
+        var palette = testPalette
+        palette.mixesAllColors = true
+        harness.session.setPalette(palette, isDark: true)
+        let row = try #require(harness.session.snapshot()?.rows.last { $0.textEnd > 0 })
+        #expect(row.cells[0].foreground != RGB(0, 0, 255))
+        #expect(row.cells[1].foreground == testPalette.ansi[1])
+    }
+
+    @Test func aQuietHistoryIsPacked() async throws {
+        let harness = try Harness("/usr/bin/seq", ["-f", "%0100g", "20000"], columns: 120, scrollback: 50_000)
+        try await harness.wait("the end") { harness.ended }
+        let loose = harness.session.historyMemory.loose
+        try await harness.wait("the packing") { harness.session.historyMemory.packed > 0 && harness.session.historyMemory.loose < loose / 4 }
+        // It reads the same.
+        #expect(harness.session.lines().filter { !$0.text.isEmpty }.count == 20000)
     }
 }

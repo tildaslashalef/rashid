@@ -20,6 +20,9 @@ public struct Palette: Equatable, Sendable {
     public var boldIsBright = false
     /// Colours are read as Display P3, which makes them more vivid.
     public var isDisplayP3 = false
+    /// The other 240 colours are mixed from these too, instead of the ones
+    /// every terminal has.
+    public var mixesAllColors = false
     /// Text is drawn with slightly heavier strokes.
     public var hasThickStrokes = false
 

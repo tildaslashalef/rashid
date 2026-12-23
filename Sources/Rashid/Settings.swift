@@ -66,6 +66,8 @@ final class Settings {
     var hasThickStrokes: Bool { didSet { defaults.set(hasThickStrokes, forKey: "terminal.hasThickStrokes") } }
     var isDisplayP3: Bool { didSet { defaults.set(isDisplayP3, forKey: "terminal.isDisplayP3") } }
     var usesOnlyThemeColors: Bool { didSet { defaults.set(usesOnlyThemeColors, forKey: "terminal.usesOnlyThemeColors") } }
+    /// The other 240 colours come from the theme too.
+    var mixesAllColors: Bool { didSet { defaults.set(mixesAllColors, forKey: "terminal.mixesAllColors") } }
     var boldIsBright: Bool { didSet { defaults.set(boldIsBright, forKey: "terminal.boldIsBright") } }
     var cursor: CursorStyle {
         didSet {
@@ -156,6 +158,7 @@ final class Settings {
         hasThickStrokes = flag("terminal.hasThickStrokes", false)
         isDisplayP3 = flag("terminal.isDisplayP3", false)
         usesOnlyThemeColors = flag("terminal.usesOnlyThemeColors", false)
+        mixesAllColors = flag("terminal.mixesAllColors", false)
         boldIsBright = flag("terminal.boldIsBright", false)
         cursor = CursorStyle(shape: choice("terminal.cursor", .block), blink: choice("terminal.cursorBlink", .off),
                              thickness: within(1...5, number("terminal.cursorThickness", 2)), isRounded: flag("terminal.cursorIsRounded", true),

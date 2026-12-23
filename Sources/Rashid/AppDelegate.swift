@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         withObservationTracking {
             let settings = Settings.shared
             _ = (settings.appearance, settings.font, settings.cursor, settings.optionKey, settings.direction, settings.arabicStart, settings.arrowsFollowScreen, settings.shortcuts)
-            _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.isDisplayP3, settings.hasThickStrokes, settings.badgesDock)
+            _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.mixesAllColors, settings.isDisplayP3, settings.hasThickStrokes, settings.badgesDock)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 NSApp.appearance = Settings.shared.nsAppearance

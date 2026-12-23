@@ -78,9 +78,16 @@ public final class TerminalSession: @unchecked Sendable {
     let mouseEncoder: GhosttyMouseEncoder
     let mouseEvent: GhosttyMouseEvent
 
+    /// What it answers when asked for its name, and for the entry in
+    /// terminfo that describes it. The library reads them where they are.
+    let name, terminfo: UnsafeMutableBufferPointer<UInt8>
+
     let pty: Pty
     let updatePending = Atomic(false)
     let ended = Atomic(false)
+    let packPending = Atomic(false)
+    /// How long nothing may change before the history is packed.
+    let quietTime: Double
 
     // Guarded by the lock.
     var screen = Screen()
@@ -103,12 +110,20 @@ public final class TerminalSession: @unchecked Sendable {
     /// Rows above the screen that a snapshot includes.
     static let overscan = 6
 
-    public init(launch: Launch, columns: Int, rows: Int, palette: Palette, isDark: Bool, scrollback: Int) throws {
+    public init(launch: Launch, columns: Int, rows: Int, palette: Palette, isDark: Bool, scrollback: Int, quietTime: Double = 3) throws {
+        self.quietTime = quietTime
         self.columns = max(2, columns)
         self.rows = max(1, rows)
         self.palette = palette
         self.isDark = isDark
         pty = try Pty(launch, columns: self.columns, rows: self.rows)
+        func kept(_ text: String) -> UnsafeMutableBufferPointer<UInt8> {
+            let place = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: text.utf8.count)
+            _ = place.initialize(from: text.utf8)
+            return place
+        }
+        name = kept([launch.environment["TERM_PROGRAM"] ?? "rashid", launch.environment["TERM_PROGRAM_VERSION"]].compactMap { $0 }.joined(separator: " "))
+        terminfo = kept(launch.environment["TERM"] ?? "xterm-256color")
 
         var terminal: GhosttyTerminal?
         var state: GhosttyRenderState?
@@ -132,7 +147,6 @@ public final class TerminalSession: @unchecked Sendable {
         self.mouseEncoder = mouseEncoder
         self.mouseEvent = mouseEvent
 
-
         configure(scrollback: scrollback)
         read()
     }
@@ -147,6 +161,8 @@ public final class TerminalSession: @unchecked Sendable {
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
         ghostty_terminal_free(terminal)
+        name.deallocate()
+        terminfo.deallocate()
     }
 
     // MARK: Reading
@@ -156,6 +172,7 @@ public final class TerminalSession: @unchecked Sendable {
             guard let self else { return false }
             lock.withLock { ghostty_terminal_vt_write(terminal, bytes, count) }
             notify()
+            packWhenQuiet()
             return true
         } ended: { [weak self] in
             self?.finish()
@@ -173,7 +190,6 @@ public final class TerminalSession: @unchecked Sendable {
         DispatchQueue.main.async { self.delegate?.sessionDidUpdate(self) }
     }
 
-    /// Ends the program as closing its window would.
     /// Ends the program as closing its window would.
     public func terminate() { pty.terminate() }
 

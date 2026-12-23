@@ -114,6 +114,7 @@ struct Theme: Equatable {
                               selection: strong, selectionOpacity: isDark ? 0.30 : 0.24, ansi: terminal.ansi,
                               minimumContrast: settings.keepsTextReadable ? 3 : 1)
         palette.usesOnlyItsColors = settings.usesOnlyThemeColors
+        palette.mixesAllColors = settings.mixesAllColors
         palette.boldIsBright = settings.boldIsBright
         palette.isDisplayP3 = settings.isDisplayP3
         palette.hasThickStrokes = settings.hasThickStrokes

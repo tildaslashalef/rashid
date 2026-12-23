@@ -21,10 +21,10 @@ struct TerminalPage: View {
             }
             Section("History") {
                 Picker(selection: $settings.scrollback) {
-                    ForEach([1_000, 10_000, 50_000, 100_000], id: \.self) { Text($0.formatted(.number.locale(Locale(identifier: "en")))) }
+                    ForEach([1_000, 10_000, 50_000, 100_000, 1_000_000], id: \.self) { Text($0.formatted(.number.locale(Locale(identifier: "en")))) }
                 } label: {
                     Text("Lines kept above the screen")
-                    Text("For panes opened from now on")
+                    Text("For panes opened from now on. Quiet panes keep their history packed, in little memory")
                 }
             }
         }
@@ -93,6 +93,10 @@ struct ColorsPage: View {
                 Toggle(isOn: $settings.usesOnlyThemeColors) {
                     Text("Use only the theme's colors")
                     Text("Text in any other color takes the nearest one")
+                }
+                Toggle(isOn: $settings.mixesAllColors) {
+                    Text("Mix all 256 colors from the theme")
+                    Text("Programs that pick a color by its number then match the theme")
                 }
                 Toggle("Bold text uses bright colors", isOn: $settings.boldIsBright)
             }

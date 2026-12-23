@@ -92,6 +92,7 @@ extension TerminalSession {
 
     /// Every line it holds, wrapped rows joined, for searching.
     public func lines() -> [TextSearch.Line] {
+        defer { packWhenQuiet() }
         let (text, wraps): (String, [Bool]) = lock.withLock {
             guard let text = text(nil, joinsRows: false) else { return ("", []) }
             var bar = GhosttyTerminalScrollbar()

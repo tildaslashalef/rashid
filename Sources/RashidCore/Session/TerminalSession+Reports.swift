@@ -33,6 +33,25 @@ extension TerminalSession {
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, unsafeBitCast(title, to: UnsafeRawPointer.self))
 
+        // What it is called, for programs that ask.
+        let version: GhosttyTerminalXtversionFn = { _, userdata in
+            let name = TerminalSession.from(userdata).name
+            return GhosttyString(ptr: name.baseAddress, len: name.count)
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_XTVERSION, unsafeBitCast(version, to: UnsafeRawPointer.self))
+        var terminfo = GhosttyString(ptr: terminfo.baseAddress, len: terminfo.count)
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &terminfo)
+
+        // Everything starts over, and so does what is known here.
+        let reset: GhosttyTerminalResetFn = { _, userdata in
+            let session = TerminalSession.from(userdata)
+            session.marks = .none
+            session.heldSince = nil
+            session.programTitle = ""
+            DispatchQueue.main.async { session.delegate?.sessionDidChangeTitle(session) }
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_RESET, unsafeBitCast(reset, to: UnsafeRawPointer.self))
+
         // Shells such as fish ask what the terminal is, and wait for it.
         let attributes: GhosttyTerminalDeviceAttributesFn = { _, _, out in
             guard let out else { return false }
@@ -168,6 +187,8 @@ extension TerminalSession {
         var colors = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
         ghostty_color_palette_default(&colors)
         for (index, color) in palette.ansi.prefix(16).enumerated() { colors[index] = rgb(color) }
+        // From dark to light on a light background too, as programs expect.
+        if palette.mixesAllColors { ghostty_color_palette_generate(colors, nil, &background, &foreground, false, &colors) }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, colors)
     }
 

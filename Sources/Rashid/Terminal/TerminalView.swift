@@ -181,6 +181,7 @@ final class TerminalView: NSView {
             restartBlink()
         }
         screen = new
+        if old.pointer != new.pointer { window?.invalidateCursorRects(for: self) }
         orders = newOrders
         shapes = newShapes
         if link != nil, !changed.isEmpty { link = nil }
@@ -624,7 +625,7 @@ final class TerminalView: NSView {
         }
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: link == nil ? .iBeam : .pointingHand) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: link == nil ? screen.pointer.cursor : .pointingHand) }
 
     // MARK: Files and text dropped on it
 

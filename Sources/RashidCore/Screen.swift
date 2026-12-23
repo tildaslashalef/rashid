@@ -97,6 +97,13 @@ public struct Cursor: Equatable, Sendable {
     }
 }
 
+/// The pointer a program asks for (OSC 22), in the library's order.
+public enum PointerShape: Int, Sendable {
+    case standard, contextMenu, help, link, progress, wait, cell, crosshair, text, verticalText, alias, copy, move, noDrop, notAllowed, grab, grabbing,
+         allScroll, resizeColumn, resizeRow, resizeTop, resizeRight, resizeBottom, resizeLeft, resizeTopRight, resizeTopLeft, resizeBottomRight,
+         resizeBottomLeft, resizeLeftRight, resizeUpDown, resizeRising, resizeFalling, zoomIn, zoomOut
+}
+
 /// Everything needed to draw a terminal once. It holds the rows on screen,
 /// and a few above them so that a wrapped line scrolled half out of view
 /// keeps its direction.
@@ -111,6 +118,7 @@ public struct Screen: Equatable, Sendable {
     public var selections: [ClosedRange<Int>?]
     /// Its row counts from the first in rows.
     public var cursor: Cursor?
+    public var pointer = PointerShape.text
 
     public init(columns: Int = 0, above: Int = 0, rows: [ScreenRow] = [], selections: [ClosedRange<Int>?] = [], cursor: Cursor? = nil) {
         self.columns = columns
