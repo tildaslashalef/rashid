@@ -1,12 +1,13 @@
-# Rashid
+# Rashid (رشيد)
 
 **A macOS terminal whose Arabic is right.**
 
 Developers who write Arabic have had to live with terminals that show it as
-separate letters in the wrong order. A commit message, a log, an answer from an
-AI agent: all of it hard to read, and harder to edit. Rashid is a full terminal
-for daily work in which Arabic is joined, ordered and placed as on a page, at any
-prompt and in any program. The interface is English; what runs in it is any mix.
+separate letters in the wrong order. An answer from an AI agent, a Markdown file,
+your own notes: all of it hard to read, and harder to edit. Rashid is a full
+terminal for daily work in which Arabic is joined, ordered and placed as on a
+page, at any prompt and in any program. The interface is English; what runs in it
+is any mix.
 
 It is named after Rashid (رشيد), the town in Egypt that Europe calls Rosetta, where
 a stone was found with one text in several scripts, side by side.
@@ -15,7 +16,7 @@ a stone was found with one text in several scripts, side by side.
 
 - Letters join, all diacritics (tashkeel) sit where they should, and words have
   one size with even gaps.
-- Mixed lines read right: an Arabic sentence in an English commit, a path with
+- Mixed lines read right: an Arabic sentence in an English paragraph, a path with
   Arabic folders, numbers, quotations. Tables, prompts and line numbers keep
   their places.
 - The cursor, arrow keys, clicks and selections follow what you see. Copied text
