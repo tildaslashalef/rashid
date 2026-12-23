@@ -38,7 +38,7 @@ enum ArabicStart: String, CaseIterable {
 /// once.
 @Observable
 final class Settings {
-    static let shared = Settings(store: SettingsStore())
+    static let shared = Settings(store: SettingsStore(file: AppData.settingsFile, defaults: AppData.defaults))
 
     @ObservationIgnored private let store: SettingsStore?
     /// As Rashid comes.
@@ -55,7 +55,7 @@ final class Settings {
     /// The window takes its colour from the theme too.
     var tintsWindow: Bool = true { didSet { store?.set(tintsWindow, forKey: "themes.tintsWindow") } }
     /// The themes the user brought in.
-    var ownThemes: [TerminalTheme] = [] { didSet { store?.encode(ownThemes, "themes.own") } }
+    var ownThemes: [TerminalTheme] = [] { didSet { store?.set(list: ownThemes, "themes.own") } }
     /// From 0, tinted, to 1, clear.
     var transparency: Double = 0.5 { didSet { store?.set(transparency, forKey: "appearance.transparency") } }
     /// How strong the text of the panes not in use is.
@@ -119,7 +119,7 @@ final class Settings {
     var arrowsFollowScreen: Bool = true { didSet { store?.set(arrowsFollowScreen, forKey: "arabic.arrowsFollowScreen") } }
 
     /// The shortcuts the user changed. An empty one was removed.
-    var shortcuts: [String: String] = [:] { didSet { store?.set(shortcuts, forKey: "shortcuts") } }
+    var shortcuts: [String: String] = [:] { didSet { store?.set(table: shortcuts, "shortcuts") } }
 
     static let fontSizes = 9.0...28.0
     static let usualFontSize = 13.0
@@ -194,7 +194,7 @@ final class Settings {
         lightTheme = text("themes.light", usual.lightTheme)
         darkTheme = text("themes.dark", usual.darkTheme)
         tintsWindow = flag("themes.tintsWindow", usual.tintsWindow)
-        ownThemes = store.decode([TerminalTheme].self, "themes.own") ?? usual.ownThemes
+        ownThemes = store.list(TerminalTheme.self, "themes.own") ?? usual.ownThemes
         transparency = number("appearance.transparency", usual.transparency)
         inactiveStrength = number("appearance.inactiveStrength", usual.inactiveStrength)
         paneStyle = choice("interface.paneStyle", usual.paneStyle)
@@ -233,7 +233,7 @@ final class Settings {
         arabicStyle = text("arabic.fontStyle", usual.arabicStyle)
         arabicScale = within(Self.arabicScales, number("arabic.scale", usual.arabicScale))
         arrowsFollowScreen = flag("arabic.arrowsFollowScreen", usual.arrowsFollowScreen)
-        shortcuts = store.object("shortcuts") as? [String: String] ?? usual.shortcuts
+        shortcuts = store.table("shortcuts") ?? usual.shortcuts
     }
 
     var nsAppearance: NSAppearance? {

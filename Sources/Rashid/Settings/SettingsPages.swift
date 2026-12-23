@@ -54,8 +54,8 @@ struct GeneralPage: View {
             Section("Your settings") {
                 LabeledContent {
                     if settings.hasFile {
-                        Button("Edit") { NSWorkspace.shared.open(SettingsStore.file) }
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([SettingsStore.file]) }
+                        Button("Edit") { NSWorkspace.shared.open(AppData.settingsFile) }
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppData.settingsFile]) }
                     } else {
                         Button("Create File") { settings.createFile() }
                     }
@@ -77,7 +77,7 @@ struct GeneralPage: View {
         hasCommand = ShellCommand.isInstalled
     }
 
-    private var path: String { (SettingsStore.file.path as NSString).abbreviatingWithTildeInPath }
+    private var path: String { (AppData.settingsFile.path as NSString).abbreviatingWithTildeInPath }
 
     private func setOpensAtLogin(_ on: Bool) {
         do {

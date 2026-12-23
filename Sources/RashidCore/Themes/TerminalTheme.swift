@@ -24,6 +24,19 @@ public struct TerminalTheme: Codable, Hashable, Sendable, Identifiable {
         self.accent = accent
     }
 
+    /// From a file that people edit: without all of its colours it is none.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let foreground = try values.decode(RGB.self, forKey: .foreground)
+        self.init(id: try values.decode(String.self, forKey: .id), name: try values.decode(String.self, forKey: .name),
+                  background: try values.decode(RGB.self, forKey: .background), foreground: foreground,
+                  cursor: try values.decodeIfPresent(RGB.self, forKey: .cursor), ansi: try values.decode([RGB].self, forKey: .ansi),
+                  accent: try values.decodeIfPresent(Int.self, forKey: .accent) ?? 4)
+        guard ansi.count == 16, ansi.indices.contains(accent) else {
+            throw DecodingError.dataCorruptedError(forKey: .ansi, in: values, debugDescription: "a theme has 16 colours")
+        }
+    }
+
     fileprivate init(id: String, name: String, background: UInt32, foreground: UInt32, cursor: UInt32, accent: Int, ansi: [UInt32]) {
         self.init(id: id, name: name, background: RGB(background), foreground: RGB(foreground), cursor: RGB(cursor), ansi: ansi.map(RGB.init), accent: accent)
     }

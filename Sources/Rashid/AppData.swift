@@ -17,6 +17,11 @@ enum AppData {
     /// For what is too big for settings.
     static var folder: URL { developmentRoot ?? URL.applicationSupportDirectory.appending(path: "Rashid", directoryHint: .isDirectory) }
 
+    /// The settings as text, when the user made that file.
+    static var settingsFile: URL {
+        developmentRoot?.appending(path: "settings.json") ?? URL.homeDirectory.appending(path: ".config/rashid/settings.json", directoryHint: .notDirectory)
+    }
+
     static let defaults: UserDefaults = {
         guard let root = developmentRoot else { return .standard }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
