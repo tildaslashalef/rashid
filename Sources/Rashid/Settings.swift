@@ -79,6 +79,8 @@ final class Settings {
         }
     }
     var optionKey: OptionKey { didSet { defaults.set(optionKey.rawValue, forKey: "terminal.optionKey") } }
+    /// Each pane goes on with the keyboard it was left with.
+    var remembersKeyboard: Bool { didSet { defaults.set(remembersKeyboard, forKey: "terminal.remembersKeyboard") } }
     var keepsTextReadable: Bool { didSet { defaults.set(keepsTextReadable, forKey: "terminal.keepsTextReadable") } }
     var scrollback: Int { didSet { defaults.set(scrollback, forKey: "terminal.scrollback") } }
     var splitFolder: SplitFolder { didSet { defaults.set(splitFolder.rawValue, forKey: "terminal.splitFolder") } }
@@ -164,6 +166,7 @@ final class Settings {
                              thickness: within(1...5, number("terminal.cursorThickness", 2)), isRounded: flag("terminal.cursorIsRounded", true),
                              isForced: flag("terminal.cursorIsForced", false))
         optionKey = choice("terminal.optionKey", .automatic)
+        remembersKeyboard = flag("terminal.remembersKeyboard", false)
         keepsTextReadable = flag("terminal.keepsTextReadable", true)
         scrollback = AppData.defaults.object(forKey: "terminal.scrollback") as? Int ?? 10_000
         splitFolder = choice("terminal.splitFolder", .same)

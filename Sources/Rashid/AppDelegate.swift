@@ -14,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let self else { return event }
             return handle(event)
         }
+        NotificationCenter.default.addObserver(forName: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Keyboard.noteUse() }
+        }
+        Keyboard.noteUse()
         followSettings()
         Notifier.shared.start()
         NSApp.servicesProvider = self
@@ -128,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func followSettings() {
         withObservationTracking {
             let settings = Settings.shared
-            _ = (settings.appearance, settings.font, settings.cursor, settings.optionKey, settings.direction, settings.arabicStart, settings.arrowsFollowScreen, settings.shortcuts)
+            _ = (settings.appearance, settings.font, settings.cursor, settings.optionKey, settings.remembersKeyboard, settings.direction, settings.arabicStart, settings.arrowsFollowScreen, settings.shortcuts)
             _ = (settings.keepsTextReadable, settings.usesOnlyThemeColors, settings.boldIsBright, settings.mixesAllColors, settings.isDisplayP3, settings.hasThickStrokes, settings.badgesDock)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
@@ -194,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .copy: send(#selector(TerminalView.copy(_:)), window); return
         case .paste: send(#selector(TerminalView.paste(_:)), window); return
         case .selectAll: send(#selector(NSResponder.selectAll(_:)), window); return
+        case .retypeWord: send(#selector(TerminalView.retypeWord(_:)), window); return
         default: break
         }
         guard let workspace = window?.workspace else { return }

@@ -65,6 +65,7 @@ final class Pane: Identifiable {
         view.arrowsFollowScreen = settings.arrowsFollowScreen
         view.arabicAtRight = settings.arabicStart == .right
         view.optionKey = settings.optionKey
+        view.remembersKeyboard = settings.remembersKeyboard
         view.cursorStyle = settings.cursor
         session.setCursorShape(settings.cursor.shape)
     }

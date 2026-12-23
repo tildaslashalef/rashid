@@ -64,7 +64,7 @@ enum Action: String, CaseIterable, Identifiable {
     case copy, paste, selectAll, find, findNext, findPrevious
     case previousPrompt, nextPrompt, copyLastOutput, clear
     case biggerText, smallerText, actualSize
-    case textDirection, inspector
+    case retypeWord, textDirection, inspector
     case theme, settings, commands
 
     enum Group: String, CaseIterable { case panes = "Panes", tabs = "Tabs", window = "Window", text = "Text", arabic = "Arabic text", app = "App" }
@@ -112,6 +112,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .biggerText: (.text, "Bigger Text", "cmd+=")
         case .smallerText: (.text, "Smaller Text", "cmd+-")
         case .actualSize: (.text, "Default Text Size", "cmd+0")
+        case .retypeWord: (.arabic, "Retype Word on Other Keyboard", "shift+cmd+k")
         case .textDirection: (.arabic, "Text Direction", "alt+cmd+r")
         case .inspector: (.arabic, "BiDi Inspector", "alt+cmd+i")
         case .theme: (.app, "Theme…", "")
@@ -128,7 +129,7 @@ enum Action: String, CaseIterable, Identifiable {
     var repeats: Bool {
         switch self {
         case .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, .moveDividerLeft, .moveDividerRight,
-             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText, .findNext, .findPrevious, .previousPrompt, .nextPrompt: true
+             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText, .findNext, .findPrevious, .previousPrompt, .nextPrompt, .retypeWord: true
         default: false
         }
     }

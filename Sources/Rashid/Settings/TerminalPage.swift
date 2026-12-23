@@ -18,6 +18,10 @@ struct TerminalPage: View {
                     Text("Option key")
                     Text("Automatic sends Alt on a US keyboard and types characters on others")
                 }
+                Toggle(isOn: $settings.remembersKeyboard) {
+                    Text("Each pane remembers its keyboard")
+                    Text("Arabic in one pane and English in another, without switching")
+                }
             }
             Section("History") {
                 Picker(selection: $settings.scrollback) {

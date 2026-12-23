@@ -200,6 +200,9 @@ public final class TerminalSession: @unchecked Sendable {
     /// The title the program set.
     public var title: String { lock.withLock { programTitle } }
 
+    /// What is typed doesn't show: most likely a password.
+    public var hidesInput: Bool { pty.hidesInput }
+
     /// A program other than the shell is running.
     public var isBusy: Bool { isRunning && pty.foreground != pty.process }
 
