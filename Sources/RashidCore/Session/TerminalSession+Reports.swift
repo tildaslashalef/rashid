@@ -47,6 +47,7 @@ extension TerminalSession {
             let session = TerminalSession.from(userdata)
             session.marks = .none
             session.forgetCommands()
+            session.forgetBookmarks()
             session.heldSince = nil
             session.programTitle = ""
             DispatchQueue.main.async { session.delegate?.sessionDidChangeTitle(session) }
@@ -85,14 +86,13 @@ extension TerminalSession {
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_RENDER_HOLD, unsafeBitCast(hold, to: UnsafeRawPointer.self))
 
-        // Programs may put text on the clipboard (OSC 52). Reading it back
-        // is not offered: a program could take it without asking.
+        // Programs may put text on the clipboard (OSC 52).
         let copy: GhosttyTerminalClipboardWriteFn = { _, userdata, write in
             guard let write else { return }
             let session = TerminalSession.from(userdata)
             let request = write.pointee
             let contents = UnsafeBufferPointer(start: request.contents, count: request.contents_len)
-            let text = contents.first { TerminalSession.string($0.mime).hasPrefix("text/plain") }.map { TerminalSession.string($0.data) }
+            let text = contents.first { TerminalSession.string($0.mime).hasPrefix("text/plain") && $0.data.len <= 8 << 20 }.map { TerminalSession.string($0.data) }
             var reply = GhosttyClipboardWriteReply(size: MemoryLayout<GhosttyClipboardWriteReply>.size,
                                                    result: text == nil ? GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED : GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS,
                                                    remember: false)
@@ -101,6 +101,7 @@ extension TerminalSession {
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, unsafeBitCast(copy, to: UnsafeRawPointer.self))
 
+        answerClipboardReads()
         listenToReports()
 
         allowPictures()
@@ -162,6 +163,7 @@ extension TerminalSession {
             let session = TerminalSession.from(userdata)
             guard let event = event?.pointee else { return }
             session.followCommand(event)
+            if event.kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_START { session.endClipboardAccess() }
             guard !session.isMarking else { return }
             switch event.kind {
             case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START: session.tell(.promptStarted)

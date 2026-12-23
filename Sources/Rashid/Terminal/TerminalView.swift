@@ -65,6 +65,14 @@ final class TerminalView: NSView {
 
     /// The command that the menu is about.
     var clickedCommand: Command?
+    var clickedLine: TerminalSession.Position?
+
+    /// The line at the top while scrolled up, else the one with the cursor.
+    var lineToMark: TerminalSession.Position {
+        let bar = session.scrollbar
+        let isScrolled = bar.offset + bar.length < bar.total
+        return .init(row: isScrolled ? bar.firstRow : screen.firstRow + (screen.cursor?.row ?? screen.above), column: 0)
+    }
 
     // Selecting (TerminalView+Selecting).
     var block: BlockSelection? { didSet { if (block == nil) != (oldValue == nil) { needsDisplay = true } } }
@@ -224,7 +232,7 @@ final class TerminalView: NSView {
         }
         seeBlock()
         if search != nil { findHighlights() }
-        guard same, old.pictures == new.pictures, old.commands == new.commands else { needsDisplay = true; return }
+        guard same, old.pictures == new.pictures, old.commands == new.commands, old.bookmarks == new.bookmarks else { needsDisplay = true; return }
         for row in changed where row >= new.above {
             // Marks reach into the row above.
             setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -fonts.reach))

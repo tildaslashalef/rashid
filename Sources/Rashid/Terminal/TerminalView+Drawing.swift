@@ -25,6 +25,10 @@ extension TerminalView {
                                    cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
             context.fillPath()
         }
+        context.setFillColor(painter.color(palette.cursor))
+        for row in screen.bookmarks where rows.contains(row) {
+            context.fillEllipse(in: CGRect(x: 9, y: rect(ofRow: row).midY - 2.5, width: 5, height: 5))
+        }
         // From the bottom up. Each pass goes over all the rows, because
         // pictures and tall letters reach into others.
         context.saveGState()

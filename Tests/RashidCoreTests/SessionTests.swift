@@ -25,6 +25,8 @@ final class Harness: TerminalSessionDelegate {
     func session(_ session: TerminalSession, didCopy text: String) { copied = text }
     var events: [SessionEvent] = []
     func session(_ session: TerminalSession, didReport event: SessionEvent) { events.append(event) }
+    var asksForClipboard = false
+    func sessionWantsClipboard(_ session: TerminalSession) { asksForClipboard = true }
     func sessionDidEnd(_ session: TerminalSession) { ended = true }
 
     func wait(_ what: String = "", until done: () -> Bool) async throws {
@@ -387,5 +389,72 @@ final class Harness: TerminalSessionDelegate {
         let second = try TerminalSession(launch: launch, columns: 40, rows: 10, palette: testPalette, isDark: true, scrollback: 1000, kept: first.session.keep())
         for _ in 0..<100 where !second.allText.contains("after") { try await Task.sleep(for: .milliseconds(20)) }
         #expect(second.allText.contains("before") && !second.allText.contains("editor"))
+    }
+
+    /// The clipboard is the user's: nothing is told before they say yes.
+    @Test func programsAskForTheClipboard() async throws {
+        let ask = "printf '\\033]52;c;?\\007'; IFS= read -r -t 2 -d \"$(printf '\\007')\" a; printf '<%s>\\n' \"${a#*52;}\"; "
+        let harness = try Harness("/bin/bash", ["-c", "stty -echo -icanon; " + ask + "read -r -n 1 k; " + ask + ask])
+        try await harness.wait("the first answer") { harness.lines.contains { $0.hasPrefix("<") } }
+        #expect(harness.lines.first { $0.hasPrefix("<") } == "<c;>")
+        #expect(harness.asksForClipboard)
+        harness.session.allowClipboard(.once, text: "سر")
+        harness.session.type("x")
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.lines.filter { $0.hasPrefix("<") } == ["<c;>", "<c;\(Data("سر".utf8).base64EncodedString())>", "<c;>"])
+    }
+
+    @Test func markedLinesAreFoundAgain() async throws {
+        let harness = try Harness("/usr/bin/seq", ["1", "100"])
+        try await harness.wait("the end") { harness.ended }
+        let session = harness.session
+        for row in [10, 60] { session.toggleBookmark(at: .init(row: row, column: 0)) }
+        #expect(session.scrollToBookmark(forward: false))
+        var screen = try #require(session.snapshot())
+        #expect(screen.bookmarks == [screen.above + 1] && screen.rows[screen.above + 1].cells[0].scalar == 0x36)
+        #expect(session.scrollToBookmark(forward: false))
+        screen = try #require(session.snapshot())
+        #expect(screen.firstRow + screen.above == 9)
+        session.toggleBookmark(at: .init(row: 10, column: 0))
+        session.toggleBookmark(at: .init(row: 60, column: 0))
+        #expect(!session.scrollToBookmark(forward: true))
+    }
+
+    @Test func clearingTakesTheMarksAway() async throws {
+        let harness = try Harness("/bin/sh", ["-c", "echo one; read x; printf '\\033[H\\033[2J'; echo; echo two; sleep 5"])
+        try await harness.wait("the line") { harness.lines.contains("one") }
+        let session = harness.session
+        session.toggleBookmark(at: .init(row: 0, column: 0))
+        // Nothing is there to mark.
+        session.toggleBookmark(at: .init(row: 5, column: 0))
+        #expect(try #require(session.snapshot()).bookmarks.count == 1)
+        session.type("\r")
+        try await harness.wait("the new text") { harness.lines.contains("two") }
+        #expect(try #require(session.snapshot()).bookmarks.isEmpty)
+        #expect(!session.scrollToBookmark(forward: true))
+        session.terminate()
+    }
+
+    /// With paste events (mode 5522) a program fetches the text itself, and
+    /// isn't asked about: the user has just pasted it. Only once.
+    @Test func aProgramFetchesWhatWasPasted() async throws {
+        let script = """
+        stty -echo -icanon; until_done() { a=; while IFS= read -r -t 3 -d '\\' b; do a="$a$b"; case "$b" in *status=DONE*|*status=E*) break;; esac; done; }
+        fetch() { printf '\\033]5522;type=read:pw=%s:name=%s;%s\\033\\\\' "$1" "$(printf test | base64)" "$(printf text/plain | base64)"; until_done; printf '%s: ' "$2"; printf '%s' "$a" | tr -d '\\033'; echo; }
+        printf '\\033[?5522h'; echo ready; until_done
+        printf 'event: '; printf '%s' "$a" | tr -d '\\033'; echo
+        pw=$(printf '%s' "$a" | sed -n 's/.*pw=\\([A-Za-z0-9+/=]*\\).*/\\1/p' | head -1)
+        fetch "$pw" first; fetch "$pw" second; echo end
+        """
+        let harness = try Harness("/bin/bash", ["-c", script])
+        try await harness.wait("the program") { harness.lines.contains("ready") }
+        #expect(harness.session.paste("سر") == .pasted)
+        try await harness.wait("the event") { harness.lines.contains("end") }
+        let text = harness.session.allText.replacing("\n", with: ""), secret = Data("سر".utf8).base64EncodedString()
+        let parts = text.split(separator: #/event: |first: |second: /#)
+        #expect(parts.count == 4)
+        #expect(!parts[1].contains(secret))
+        #expect(parts[2].contains(secret))
+        #expect(!parts[3].contains(secret))
     }
 }

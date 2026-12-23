@@ -125,6 +125,8 @@ public struct Screen: Equatable, Sendable {
     public var commands: [Int: Command] = [:]
     /// The command whose output goes on from above the first row in view.
     public var commandAbove: Command?
+    /// The rows the user marked.
+    public var bookmarks: Set<Int> = []
     /// When a picture that plays goes on.
     public var nextFrame: Duration?
 

@@ -256,6 +256,52 @@ final class Workspace {
         tab.tree = tab.tree.balanced()
     }
 
+    // MARK: Moving
+
+    /// Lets a pane go without ending its program. The caller gives it a new
+    /// place, before this window has the time to close for having none left.
+    func release(_ pane: Pane) {
+        guard let tab = tab(of: pane) else { return }
+        pane.isInspecting = false
+        if tab.panes.count > 1 { take(pane, outOf: tab); focusActive(); return }
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        tabs.remove(at: index)
+        if tabs.isEmpty {
+            DispatchQueue.main.async { [weak self] in self?.window?.close() }
+        } else if selectedID == tab.id { select(tabs[min(index, tabs.count - 1)]) }
+    }
+
+    /// Takes a pane from another window, or another tab of this one.
+    func adopt(_ pane: Pane, at index: Int? = nil) {
+        pane.workspace = self
+        pane.apply(theme)
+        let tab = Tab(pane)
+        tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
+        select(tab)
+    }
+
+    func moveToNewTab(_ pane: Pane) {
+        guard let tab = tab(of: pane), tab.panes.count > 1, let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        release(pane)
+        adopt(pane, at: index + 1)
+    }
+
+    /// Beside the active pane of a tab, or under it when that is too narrow.
+    func move(_ pane: Pane, to tab: Tab, in other: Workspace) {
+        guard let frame = other.frames(tab)[tab.activeID], tab.panes[pane.id] == nil else { return }
+        let fitsBeside = (frame.width - PaneTree.gap) / 2 >= PaneTree.smallest.width, fitsUnder = (frame.height - PaneTree.gap) / 2 >= PaneTree.smallest.height
+        guard fitsBeside || fitsUnder else { NSSound.beep(); return }
+        release(pane)
+        pane.workspace = other
+        pane.apply(other.theme)
+        tab.zoomedID = nil
+        tab.panes[pane.id] = pane
+        tab.tree = tab.tree.splitting(tab.activeID, axis: fitsBeside ? .row : .column, with: pane.id)
+        tab.activeID = pane.id
+        other.select(tab)
+        if other !== self, !Development.isScripted { other.window?.makeKeyAndOrderFront(nil) }
+    }
+
     // MARK: Closing
 
     func close(_ pane: Pane? = nil) {
@@ -373,8 +419,12 @@ final class Workspace {
         }
         func add(_ action: Action) { menu.addItem(MainMenu.item(action)) }
         [.copy, .copyLastOutput, .paste, .selectAll, .find].forEach(add)
+        if let line = pane.view.clickedLine {
+            let isMarked = pane.view.screen.bookmarks.contains(line.row - pane.view.screen.firstRow)
+            menu.add(isMarked ? "Remove Mark" : "Mark This Line") { pane.session.toggleBookmark(at: line) }
+        }
         menu.addItem(.separator())
-        [.splitRight, .splitDown, .zoomPane, .closePane].forEach(add)
+        [.splitRight, .splitDown, .zoomPane, .movePane, .closePane].forEach(add)
         menu.addItem(.separator())
         [.textDirection, .inspector].forEach(add)
         return menu

@@ -75,5 +75,6 @@ extension NSPasteboard {
     static func copy(_ text: String) {
         current.clearContents()
         current.setString(text, forType: .string)
+        (NSApp.delegate as? AppDelegate)?.clipboardChanged()
     }
 }

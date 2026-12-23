@@ -103,11 +103,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// The window that a menu or a shortcut acts on.
     var current: WorkspaceWindow? {
-        windows.first { $0.window === NSApp.keyWindow } ?? windows.first { $0.window === NSApp.mainWindow } ?? windows.last
+        Development.window ?? windows.first { $0.window === NSApp.keyWindow } ?? windows.first { $0.window === NSApp.mainWindow } ?? windows.last
     }
 
-    func newWindow(restoring saved: SavedWindow? = nil, directory: String? = nil) {
-        let window = WorkspaceWindow(after: saved == nil ? current : nil, restoring: saved, directory: directory) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+    func applicationDidBecomeActive(_ notification: Notification) { clipboardChanged(); SecureInput.update() }
+    func applicationDidResignActive(_ notification: Notification) { SecureInput.update() }
+
+    func clipboardChanged() { windows.flatMap(\.workspace.allPanes).forEach { $0.clipboardChanged() } }
+
+    func newWindow(restoring saved: SavedWindow? = nil, directory: String? = nil, adopting pane: Pane? = nil) {
+        let window = WorkspaceWindow(after: saved == nil ? current : nil, restoring: saved, directory: directory, adopting: pane) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
         guard let window else { return }
         windows.append(window)
         window.show()
@@ -261,7 +266,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             window?.window.makeFirstResponder(nil)
             workspace.panel.isOpen ? workspace.panel.close() : workspace.panel.open()
             if !workspace.panel.isOpen { workspace.focusActive() }
-        case .goToTab, .renameTab, .theme: workspace.panel.open(at: action)
+        case .markLine:
+            guard let view = workspace.active?.view else { return }
+            view.session.toggleBookmark(at: view.lineToMark)
+        case .previousMark: if workspace.active?.session.scrollToBookmark(forward: false) != true { NSSound.beep() }
+        case .nextMark: if workspace.active?.session.scrollToBookmark(forward: true) != true { NSSound.beep() }
+        case .goToTab, .renameTab, .theme, .movePane: workspace.panel.open(at: action)
         default: break
         }
     }

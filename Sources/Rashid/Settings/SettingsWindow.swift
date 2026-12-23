@@ -32,7 +32,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: ["Match System", "Light", "Dark", "Window glass", "Pane spacing", "Pane headers", "Strength of inactive panes"]
         case .themes: ["Tint the window with the theme", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
         case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",
-                          "Left and Right follow the screen", "Option key", "Each pane remembers its keyboard", "Lines kept above the screen"]
+                          "Left and Right follow the screen", "Option key", "Each pane remembers its keyboard", "Protect passwords you type", "Lines kept above the screen"]
         case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Mix all 256 colors from the theme", "Bold text uses bright colors"]
         case .cursor: ["Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape"]
         case .shortcuts: Action.allCases.map(\.title)

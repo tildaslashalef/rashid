@@ -93,7 +93,7 @@ extension TerminalSession {
     // MARK: Places
 
     /// Where a reference is now, counted as the library does.
-    private func place(_ reference: GhosttyTrackedGridRef?) -> (row: Int, column: Int)? {
+    func place(_ reference: GhosttyTrackedGridRef?) -> (row: Int, column: Int)? {
         guard let reference else { return nil }
         var point = GhosttyPointCoordinate()
         guard ghostty_tracked_grid_ref_point(reference, GHOSTTY_POINT_TAG_SCREEN, &point) == GHOSTTY_SUCCESS else { return nil }
@@ -137,7 +137,9 @@ extension TerminalSession {
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &active)
         screen.commands = [:]
         screen.commandAbove = nil
+        screen.bookmarks = []
         guard active == GHOSTTY_TERMINAL_SCREEN_PRIMARY else { return }
+        readBookmarks(offset: offset)
         eachCommand { command, row in
             guard let record = commands.last(where: { $0.command.id == command.id }) else { return false }
             if row >= offset {

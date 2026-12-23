@@ -91,6 +91,8 @@ final class Settings {
     var soundsBell: Bool { didSet { defaults.set(soundsBell, forKey: "notifications.soundsBell") } }
     /// Seconds after which the end of a command is worth telling; 0 for never.
     var longCommand: Int { didSet { defaults.set(longCommand, forKey: "notifications.longCommand") } }
+    /// Other apps can't read the keys while a password is typed.
+    var securesPasswords: Bool { didSet { defaults.set(securesPasswords, forKey: "terminal.securesPasswords") } }
     /// Windows, tabs and splits open again where they were.
     var reopensWindows: Bool { didSet { defaults.set(reopensWindows, forKey: "general.reopensWindows") } }
     /// With what was on screen in them.
@@ -183,6 +185,7 @@ final class Settings {
         playsSounds = flag("notifications.playsSounds", true)
         soundsBell = flag("notifications.soundsBell", true)
         longCommand = AppData.defaults.object(forKey: "notifications.longCommand") as? Int ?? 30
+        securesPasswords = flag("terminal.securesPasswords", true)
         reopensWindows = flag("general.reopensWindows", true)
         keepsScreens = flag("general.keepsScreens", false)
         asksBeforeClosing = flag("general.asksBeforeClosing", true)

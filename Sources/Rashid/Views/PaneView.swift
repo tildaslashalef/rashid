@@ -6,6 +6,9 @@ import SwiftUI
 /// screen while tabs change and splits move.
 private struct TerminalHost: NSViewRepresentable {
     var view: TerminalView
+    /// False once the pane has moved to another tab or window: this place
+    /// can be updated once more after that, and must not take the view back.
+    var isItsPlace: () -> Bool
 
     func makeNSView(context: Context) -> NSView {
         let holder = NSView()
@@ -16,7 +19,7 @@ private struct TerminalHost: NSViewRepresentable {
     func updateNSView(_ holder: NSView, context: Context) { attach(to: holder) }
 
     private func attach(to holder: NSView) {
-        guard view.superview !== holder else { return }
+        guard view.superview !== holder, isItsPlace() else { return }
         view.frame = holder.bounds
         view.autoresizingMask = [.width, .height]
         holder.addSubview(view)
@@ -42,7 +45,7 @@ struct PaneView: View {
         let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
         VStack(spacing: 0) {
             if hasHeader { header.frame(height: style.headerHeight) }
-            TerminalHost(view: pane.view)
+            TerminalHost(view: pane.view) { pane.workspace === workspace && tab.panes[pane.id] != nil }
                 .padding(.top, hasHeader ? 0 : 6)
                 .opacity(isActive ? 1 : Settings.shared.inactiveStrength)
                 .overlay(alignment: .topTrailing) {
@@ -61,6 +64,9 @@ struct PaneView: View {
                             .frame(maxWidth: size.width * 0.8, alignment: .leading).padding(8)
                             .allowsHitTesting(false)
                     }
+                }
+                .overlay(alignment: .top) {
+                    if let asker = pane.clipboardAsker { ClipboardQuestion(asker: asker, isNarrow: size.width < 560) { access in act { pane.answerClipboard(access) } }.padding(8) }
                 }
                 .overlay(alignment: .bottom) {
                     if let selecting = pane.selecting { SelectingHint(selecting: selecting, isNarrow: size.width < 460).padding(10) }
@@ -95,6 +101,10 @@ struct PaneView: View {
             } else if size.width > 380 {
                 Text(pane.path).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(1).truncationMode(.middle)
             }
+            if pane.hidesInput {
+                Label("Password", systemImage: "lock.fill").font(.system(size: 12)).foregroundStyle(theme.accent).labelIconToTitleSpacing(4).fixedSize().padding(.leading, 6)
+                    .accessibilityLabel("What you type is hidden")
+            }
             if size.width > 380 || pane.ownDirection != nil { DirectionMenu(pane: pane) }
             Spacer(minLength: 0)
             HStack(spacing: 1) {
@@ -122,6 +132,36 @@ struct PaneView: View {
         workspace.activate(pane)
         body()
         workspace.focusActive()
+    }
+}
+
+/// A program wants to know what is on the clipboard. It was told nothing; a
+/// yes is for the next time it asks.
+private struct ClipboardQuestion: View {
+    var asker: String
+    var isNarrow: Bool
+    var answer: (TerminalSession.ClipboardAccess) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
+        layout {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(asker.isEmpty ? "A program" : asker) wants to read the clipboard").foregroundStyle(theme.text)
+                Text("If you allow it, paste in it again").font(.system(size: 11)).foregroundStyle(theme.muted)
+            }
+            HStack(spacing: 6) {
+                Button("Don't Allow") { answer(.refused) }
+                Button("Once") { answer(.once) }
+                Button("Until It Ends") { answer(.untilPrompt) }
+            }
+            .controlSize(.small)
+        }
+        .font(.system(size: 12.5))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .floatingGlass(radius: 12)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
     }
 }
 

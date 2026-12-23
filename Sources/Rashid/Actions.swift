@@ -56,13 +56,14 @@ extension KeyModifiers {
 /// Everything Rashid can do. Menus, buttons, tooltips, the command panel and
 /// Settings all read this list.
 enum Action: String, CaseIterable, Identifiable {
-    case splitRight, splitDown, zoomPane, closePane, undoClose
+    case splitRight, splitDown, zoomPane, movePane, closePane, undoClose
     case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
     case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
     case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
     case newWindow
     case copy, copyWithColors, paste, selectAll, selectWithKeys, find, findNext, findPrevious
     case previousPrompt, nextPrompt, lastFailure, copyLastOutput, saveLastOutput, runAgain, clear
+    case markLine, previousMark, nextMark
     case biggerText, smallerText, actualSize
     case retypeWord, textDirection, inspector
     case theme, settings, commands
@@ -76,6 +77,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .splitRight: (.panes, "Split Right", "cmd+d")
         case .splitDown: (.panes, "Split Down", "shift+cmd+d")
         case .zoomPane: (.panes, "Zoom Pane", "shift+cmd+enter")
+        case .movePane: (.panes, "Move Pane to…", "")
         case .closePane: (.panes, "Close Pane", "cmd+w")
         case .undoClose: (.panes, "Undo Close", "shift+cmd+t")
         case .focusLeft: (.panes, "Focus Pane Left", "alt+cmd+left")
@@ -114,6 +116,9 @@ enum Action: String, CaseIterable, Identifiable {
         case .copyLastOutput: (.text, "Copy Last Output", "shift+cmd+c")
         case .saveLastOutput: (.text, "Save Last Output…", "shift+cmd+s")
         case .clear: (.text, "Clear Screen", "cmd+k")
+        case .markLine: (.text, "Mark Line", "shift+cmd+m")
+        case .previousMark: (.text, "Previous Mark", "shift+cmd+up")
+        case .nextMark: (.text, "Next Mark", "shift+cmd+down")
         case .biggerText: (.text, "Bigger Text", "cmd+=")
         case .smallerText: (.text, "Smaller Text", "cmd+-")
         case .actualSize: (.text, "Default Text Size", "cmd+0")
@@ -134,13 +139,13 @@ enum Action: String, CaseIterable, Identifiable {
     var repeats: Bool {
         switch self {
         case .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, .moveDividerLeft, .moveDividerRight,
-             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText, .findNext, .findPrevious, .previousPrompt, .nextPrompt, .retypeWord: true
+             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText, .findNext, .findPrevious, .previousPrompt, .nextPrompt, .previousMark, .nextMark, .retypeWord: true
         default: false
         }
     }
 
     /// It asks for something more in the command panel.
-    var hasSecondStep: Bool { [.goToTab, .renameTab, .theme, .textDirection].contains(self) }
+    var hasSecondStep: Bool { [.goToTab, .renameTab, .movePane, .theme, .textDirection].contains(self) }
 
     var shortcut: Shortcut? {
         if let changed = Settings.shared.shortcuts[rawValue] { return Shortcut(changed) }

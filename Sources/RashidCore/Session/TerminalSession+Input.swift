@@ -94,6 +94,7 @@ extension TerminalSession {
         lock.withLock {
             scrollToBottom()
             markInput(ending: false)
+            let whole = text
             var text = text
             let mime = "text/plain"
             return text.withUTF8 { data in
@@ -117,7 +118,10 @@ extension TerminalSession {
                             var pasted = false
                             let result = ghostty_terminal_paste(terminal, &paste, &pasted)
                             if result == GHOSTTY_REJECTED { return .needsConfirmation }
-                            return result == GHOSTTY_SUCCESS && pasted ? .pasted : .empty
+                            guard result == GHOSTTY_SUCCESS, pasted else { return .empty }
+                            // A program can ask to fetch it by itself.
+                            pastedText = whole
+                            return .pasted
                         }
                     }
                 }

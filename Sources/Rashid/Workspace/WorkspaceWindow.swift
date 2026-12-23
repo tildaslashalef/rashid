@@ -10,7 +10,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     static let barHeight: CGFloat = 40
 
     /// Nil when no shell could start.
-    init?(after previous: WorkspaceWindow?, restoring saved: SavedWindow? = nil, directory: String? = nil, onClose: @escaping (WorkspaceWindow) -> Void) {
+    init?(after previous: WorkspaceWindow?, restoring saved: SavedWindow? = nil, directory: String? = nil, adopting pane: Pane? = nil, onClose: @escaping (WorkspaceWindow) -> Void) {
         self.onClose = onClose
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -30,7 +30,9 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         workspace.window = window
         workspace.theme = .chosen(isDark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         let folder = directory ?? previous.flatMap { Settings.shared.splitFolder == .same ? $0.workspace.active?.session.directory : nil }
-        guard saved.map(workspace.restore) == true || workspace.newTab(directory: folder) != nil else { return nil }
+        if let pane { workspace.adopt(pane) } else {
+            guard saved.map(workspace.restore) == true || workspace.newTab(directory: folder) != nil else { return nil }
+        }
         let content = NSHostingView(rootView: WindowView(workspace: workspace))
         content.sizingOptions = []
         window.contentView = content
@@ -49,7 +51,8 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         workspace.focusActive()
     }
 
-    func windowDidBecomeKey(_ notification: Notification) { workspace.seePanes() }
+    func windowDidBecomeKey(_ notification: Notification) { workspace.seePanes(); SecureInput.update() }
+    func windowDidResignKey(_ notification: Notification) { SecureInput.update() }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         let running = workspace.runningPrograms

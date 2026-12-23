@@ -13,8 +13,14 @@ public protocol TerminalSessionDelegate: AnyObject {
     func session(_ session: TerminalSession, didCopy text: String)
     /// The program or the shell said what it is doing.
     func session(_ session: TerminalSession, didReport event: SessionEvent)
+    /// A program asked what is on the clipboard and was told nothing.
+    func sessionWantsClipboard(_ session: TerminalSession)
     /// The program ended.
     func sessionDidEnd(_ session: TerminalSession)
+}
+
+extension TerminalSessionDelegate {
+    public func sessionWantsClipboard(_ session: TerminalSession) {}
 }
 
 /// A program running in a terminal: its pseudo-terminal, the state of its
@@ -117,6 +123,14 @@ public final class TerminalSession: @unchecked Sendable {
     var commandCount = 0
     /// Where the input that is being typed begins.
     var inputStart: GhosttyTrackedGridRef?
+    /// Lines the user marked.
+    var bookmarks: [GhosttyTrackedGridRef] = []
+
+    /// What the user said about the clipboard; nil when not asked yet.
+    var clipboardAccess: ClipboardAccess?
+    var clipboardText: String?
+    /// For a program that fetches what was pasted.
+    var pastedText: String?
 
     /// Rows that fell off the top of the history, for counting the others.
     var dropped = 0
@@ -185,6 +199,7 @@ public final class TerminalSession: @unchecked Sendable {
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
         forgetCommands()
+        forgetBookmarks()
         ghostty_tracked_grid_ref_free(ruler)
         ghostty_terminal_free(terminal)
         name.deallocate()

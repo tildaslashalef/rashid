@@ -9,7 +9,7 @@ import RashidCore
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// typed TEXT (as on a US keyboard), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
-/// picture), screen, selection, tabs, focus (print what they name), window
+/// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
     private static let script: String? = {
@@ -18,6 +18,8 @@ enum Development {
     }()
 
     static var isScripted: Bool { script != nil }
+    /// The window that the steps are for, once a script chose one.
+    private(set) weak static var window: WorkspaceWindow?
     /// A script starts from nothing, unless it is about this.
     static var savesWindows: Bool { !isScripted || CommandLine.arguments.contains("--restore") }
     /// Draws as if the window were in front.
@@ -83,6 +85,13 @@ enum Development {
         case "hoverTab":
             guard let workspace = app.current?.workspace, let index = numbers.first.map(Int.init), workspace.tabs.indices.contains(index - 1) else { return }
             workspace.hoveredID = workspace.tabs[index - 1].id
+        case "front": if let index = numbers.first.map(Int.init), app.windows.indices.contains(index - 1) { Self.window = app.windows[index - 1] }
+        case "pick":
+            // An entry of the command panel, counted from 1.
+            guard let workspace = app.current?.workspace, let index = numbers.first.map(Int.init) else { return }
+            let items = workspace.panel.items(workspace)
+            print("items", items.map(\.title).joined(separator: " | ")); fflush(stdout)
+            if items.indices.contains(index - 1) { workspace.panel.pick(items[index - 1], in: workspace) }
         case "find": app.current?.workspace.active?.finder.query = value
         case "matches":
             guard let finder = app.current?.workspace.active?.finder else { return }

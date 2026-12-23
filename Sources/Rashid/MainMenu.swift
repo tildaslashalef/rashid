@@ -26,12 +26,12 @@ enum MainMenu {
         add([.copy, .copyWithColors, .copyLastOutput, .saveLastOutput, .paste, nil, .selectAll, .selectWithKeys, nil, .find, .findNext, .findPrevious, nil, .retypeWord, .runAgain, .clear], to: edit)
 
         let view = menu("View", in: bar)
-        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, .lastFailure, nil, .textDirection, .inspector, nil], to: view)
+        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, .lastFailure, nil, .markLine, .previousMark, .nextMark, nil, .textDirection, .inspector, nil], to: view)
         let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
 
         let panes = menu("Panes", in: bar)
-        add([.zoomPane, .balanceSplits, nil, .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, nil,
+        add([.zoomPane, .balanceSplits, .movePane, nil, .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, nil,
              .moveDividerLeft, .moveDividerRight, .moveDividerUp, .moveDividerDown], to: panes)
 
         let window = menu("Window", in: bar)

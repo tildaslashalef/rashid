@@ -9,6 +9,11 @@ final class Pane: Identifiable {
     let finder = Finder()
     /// Where the link under the pointer leads.
     private(set) var link: String?
+    /// What is typed doesn't show: a password.
+    private(set) var hidesInput = false
+    /// The program that asked what is on the clipboard and waits for a yes.
+    private(set) var clipboardAsker: String?
+    @ObservationIgnored private var sharesClipboard = false
     /// Selecting with the keys: still on the way to the text, or on it.
     enum Selecting { case moving, holding }
     private(set) var selecting: Selecting?
@@ -109,6 +114,17 @@ final class Pane: Identifiable {
         if percent != tracker.percent { percent = tracker.percent }
     }
 
+    // MARK: The clipboard
+
+    func answerClipboard(_ access: TerminalSession.ClipboardAccess) {
+        clipboardAsker = nil
+        sharesClipboard = access != .refused
+        session.allowClipboard(access, text: sharesClipboard ? NSPasteboard.current.string(forType: .string) : nil)
+    }
+
+    /// Something else may be on it now.
+    func clipboardChanged() { if sharesClipboard { session.updateClipboard(NSPasteboard.current.string(forType: .string)) } }
+
     private func updateInspection() { inspection = inspectedRow.flatMap { view.inspect(row: $0) } }
 
     /// The title and the folder, read a little after output so that a busy
@@ -126,9 +142,12 @@ final class Pane: Identifiable {
                 wasBusy = isBusy
                 if !session.reportsCommands {
                     take(isBusy ? .commandStarted : .commandEnded(exitCode: nil))
-                    if !isBusy { take(.promptStarted) }
+                    if !isBusy { take(.promptStarted); session.forgetClipboardAccess() }
                 }
+                if !isBusy { (clipboardAsker, sharesClipboard) = (nil, false) }
             }
+            if hidesInput != session.hidesInput { hidesInput.toggle() }
+            SecureInput.update()
             let folder = PlainText.line(session.directory ?? "", limit: 1024).replacing(/^\/Users\/[^\/]+/, with: { match in
                 String(match.output) == NSHomeDirectory() ? "~" : String(match.output)
             })
@@ -157,11 +176,17 @@ extension Pane: TerminalSessionDelegate {
         NSPasteboard.copy(text)
     }
 
+    func sessionWantsClipboard(_ session: TerminalSession) {
+        // A program that nobody is looking at has no business asking.
+        guard workspace?.isInView(self) == true, workspace?.active === self else { return }
+        clipboardAsker = PlainText.line(session.programName, limit: 40)
+    }
+
     func sessionDidEnd(_ session: TerminalSession) { workspace?.paneDidEnd(self) }
 }
 
 extension Pane: TerminalViewDelegate {
-    func terminalViewDidFocus(_ view: TerminalView) { workspace?.activate(self) }
+    func terminalViewDidFocus(_ view: TerminalView) { workspace?.activate(self); SecureInput.update() }
 
     func terminalViewDidAppear(_ view: TerminalView) { if workspace?.active === self { workspace?.focusActive() } }
 

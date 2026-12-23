@@ -42,6 +42,7 @@ final class CommandPanelModel {
         switch step {
         case .goToTab: "Go to tab"
         case .renameTab: "New name for this tab"
+        case .movePane: "Move this pane to"
         case .theme: "Choose a theme"
         case .textDirection: "Direction for this pane"
         default: "Search commands and tabs"
@@ -61,6 +62,18 @@ final class CommandPanelModel {
             let tab = workspace.selected
             if name.isEmpty { return tab?.name == nil ? [] : [Item(id: "auto", title: "Follow the folder again") { tab?.name = nil }] }
             return [Item(id: "name", title: "Rename to \(name)") { tab?.name = name }]
+        case .movePane:
+            guard let pane = workspace.active, let app = NSApp.delegate as? AppDelegate else { return [] }
+            let isAlone = workspace.selected?.panes.count == 1
+            var places: [Item] = []
+            if !isAlone { places.append(Item(id: "tab", title: "New Tab") { workspace.moveToNewTab(pane) }) }
+            if !isAlone || workspace.tabs.count > 1 { places.append(Item(id: "window", title: "New Window") { workspace.release(pane); app.newWindow(adopting: pane) }) }
+            for other in app.windows.map(\.workspace) {
+                places += other.tabs.filter { $0.id != workspace.selectedID }.map { tab in
+                    Item(id: tab.id.uuidString, title: tab.title, hint: other === workspace ? "Tab" : "Other window") { workspace.move(pane, to: tab, in: other) }
+                }
+            }
+            return places.filter { matches($0.title) }
         case .theme:
             // The themes for the screen as it is now, then the other screens.
             let settings = Settings.shared, isDark = workspace.theme.isDark

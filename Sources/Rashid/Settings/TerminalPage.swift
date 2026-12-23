@@ -22,6 +22,10 @@ struct TerminalPage: View {
                     Text("Each pane remembers its keyboard")
                     Text("Arabic in one pane and English in another, without switching")
                 }
+                Toggle(isOn: $settings.securesPasswords) {
+                    Text("Protect passwords you type")
+                    Text("No other app can read the keyboard at a password prompt")
+                }
             }
             Section("History") {
                 Picker(selection: $settings.scrollback) {
