@@ -111,7 +111,7 @@ public struct Screen: Equatable, Sendable {
     public var columns: Int
     /// The rows above the screen that come first in rows.
     public var above: Int
-    /// Where the first of rows is, counted from the top of the scrollback.
+    /// The number of the first of rows, counted as in Position.
     public var firstRow = 0
     public var rows: [ScreenRow]
     /// The selected columns of each row, both ends included.

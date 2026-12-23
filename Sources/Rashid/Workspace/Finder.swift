@@ -15,6 +15,9 @@ final class Finder {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var isWaiting = false
+    /// Where the next search goes on: the rows before can't change.
+    @ObservationIgnored private var settled = 0
+    @ObservationIgnored private var columns = 0
 
     var hasQuery: Bool { TextSearch(query) != nil }
 
@@ -65,9 +68,15 @@ final class Finder {
             return
         }
         task = Task { [weak self] in
-            let work = Task.detached { search.matches(in: session.lines()) }
-            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            // Another width wraps every line anew.
+            let goesOn = !isNew && self?.columns == session.columnCount
+            let start = goesOn ? self?.settled ?? 0 : 0
+            let work = Task.detached { session.matches(of: search, from: start) }
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let self else { return }
+            settled = result.settled
+            columns = session.columnCount
+            let found = (goesOn ? matches.filter { $0.line < start && $0.row >= result.dropped } : []) + result.matches
             let old = index.flatMap { self.matches.indices.contains($0) ? self.matches[$0] : nil }
             matches = found
             if found.isEmpty {
@@ -75,7 +84,7 @@ final class Finder {
             } else if isNew {
                 // The newest one that is not below the screen.
                 let bar = session.scrollbar
-                index = found.lastIndex { $0.row < bar.offset + bar.length } ?? 0
+                index = found.lastIndex { $0.row < bar.firstRow + bar.length } ?? 0
             } else {
                 index = old.flatMap { old in found.firstIndex(of: old) } ?? min(index ?? found.count - 1, found.count - 1)
             }
@@ -90,6 +99,6 @@ final class Finder {
         guard scrolls, let current else { return }
         let bar = pane.session.scrollbar
         // The first rows can be under the find bar.
-        if current.row < bar.offset + 2 || current.row >= bar.offset + bar.length - 1 { pane.session.scroll(to: .row(current.row - bar.length / 2)) }
+        if current.row < bar.firstRow + 2 || current.row >= bar.firstRow + bar.length - 1 { pane.session.scroll(to: .row(current.row - bar.length / 2)) }
     }
 }

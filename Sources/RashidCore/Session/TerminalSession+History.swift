@@ -6,6 +6,55 @@ import Synchronization
 /// memory, and unpacks it by itself where something reads it.
 extension TerminalSession {
     private static let packing = DispatchQueue(label: "rashid.history", qos: .utility)
+    // MARK: Counting rows
+
+    /// How many rows are gone from the top. Everything outside this file
+    /// counts them too, so that a row keeps its number while the history
+    /// moves under it; the library counts from the first one it still has.
+    func countDropped() -> Int {
+        var active = GHOSTTY_TERMINAL_SCREEN_PRIMARY
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &active)
+        // The other screen has no history.
+        guard active == GHOSTTY_TERMINAL_SCREEN_PRIMARY else { return dropped }
+        if let ruler {
+            var place = GhosttyPointCoordinate()
+            let isThere = ghostty_tracked_grid_ref_point(ruler, GHOSTTY_POINT_TAG_SCREEN, &place) == GHOSTTY_SUCCESS
+            dropped = isThere ? rulerRow - Int(place.y) : rulerRow + 1
+        }
+        // The last row of the history: nothing changes it any more, and it
+        // stays the longest.
+        var history = 0
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &history)
+        guard history > 0 else {
+            ghostty_tracked_grid_ref_free(ruler)
+            ruler = nil
+            return dropped
+        }
+        let point = Self.point(row: history - 1)
+        rulerRow = dropped + history - 1
+        if ruler == nil { ghostty_terminal_grid_ref_track(terminal, point, &ruler) } else { ghostty_tracked_grid_ref_set(ruler, terminal, point) }
+        return dropped
+    }
+
+    /// Lines wrap anew at another width, and no number means the same row
+    /// any more.
+    func startCountingAnew() {
+        var total = 0
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total)
+        dropped = countDropped() + total
+        ghostty_tracked_grid_ref_free(ruler)
+        ruler = nil
+    }
+
+    static func point(row: Int, column: Int = 0) -> GhosttyPoint {
+        var point = GhosttyPoint()
+        point.tag = GHOSTTY_POINT_TAG_SCREEN
+        point.value.coordinate = GhosttyPointCoordinate(x: UInt16(clamping: column), y: UInt32(clamping: row))
+        return point
+    }
+
+    // MARK: Packing
+
     /// Packs the history once nothing has changed for a while.
     func packWhenQuiet() {
         guard !packPending.exchange(true, ordering: .relaxed) else { return }

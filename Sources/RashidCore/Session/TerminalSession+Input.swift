@@ -139,6 +139,7 @@ extension TerminalSession {
             let columns = max(2, columns), rows = max(1, rows)
             let same = columns == self.columns && rows == self.rows
             guard !same || cellPixels != (cellWidth, cellHeight) else { return }
+            if columns != self.columns { startCountingAnew() }
             self.columns = columns
             self.rows = rows
             cellPixels = (cellWidth, cellHeight)
@@ -168,7 +169,7 @@ extension TerminalSession {
             case .bottom: target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM
             case .row(let row):
                 target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
-                target.value.row = max(0, row)
+                target.value.row = max(0, row - countDropped())
             case .previousPrompt, .nextPrompt:
                 target.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT
                 if case .nextPrompt = place { target.value.delta_prompt = 1 } else { target.value.delta_prompt = -1 }
@@ -184,15 +185,20 @@ extension TerminalSession {
         ghostty_terminal_scroll_viewport(terminal, target)
     }
 
+    /// How many columns it has now.
+    public var columnCount: Int { lock.withLock { columns } }
+
     public struct Scrollbar: Equatable, Sendable {
         public var total, offset, length: Int
+        /// The number of the first row on screen, counted as in Position.
+        public var firstRow: Int
     }
 
     public var scrollbar: Scrollbar {
         lock.withLock {
             var bar = GhosttyTerminalScrollbar()
             ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
-            return Scrollbar(total: Int(bar.total), offset: Int(bar.offset), length: Int(bar.len))
+            return Scrollbar(total: Int(bar.total), offset: Int(bar.offset), length: Int(bar.len), firstRow: countDropped() + Int(bar.offset))
         }
     }
 

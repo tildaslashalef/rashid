@@ -4,8 +4,8 @@ import GhosttyVt
 extension TerminalSession {
     // MARK: Selection
 
-    /// A cell counted from the top of the scrollback, so that it stays the
-    /// same while the screen scrolls.
+    /// A cell, its row counted with the ones that are gone, so that it stays
+    /// the same while the screen scrolls and old rows go.
     public struct Position: Equatable, Comparable, Sendable {
         public var row: Int
         public var column: Int
@@ -18,15 +18,34 @@ extension TerminalSession {
     /// The position of a cell on screen.
     public func position(row: Int, column: Int) -> Position {
         let bar = scrollbar
-        return Position(row: bar.offset + min(max(0, row), max(0, bar.length - 1)), column: column)
+        return Position(row: bar.firstRow + min(max(0, row), max(0, bar.length - 1)), column: column)
     }
 
     func reference(_ position: Position) -> GhosttyGridRef? {
-        var point = GhosttyPoint()
-        point.tag = GHOSTTY_POINT_TAG_SCREEN
-        point.value.coordinate = GhosttyPointCoordinate(x: UInt16(clamping: min(position.column, columns - 1)), y: UInt32(clamping: position.row))
+        reference(row: position.row - countDropped(), column: position.column)
+    }
+
+    /// The same with a row as the library counts it.
+    func reference(row: Int, column: Int = 0) -> GhosttyGridRef? {
+        guard row >= 0 else { return nil }
         var reference = GhosttyGridRef()
-        return ghostty_terminal_grid_ref(terminal, point, &reference) == GHOSTTY_SUCCESS ? reference : nil
+        return ghostty_terminal_grid_ref(terminal, Self.point(row: row, column: min(column, columns - 1)), &reference) == GHOSTTY_SUCCESS ? reference : nil
+    }
+
+    private func wraps(row: Int) -> Bool {
+        guard var reference = reference(row: row) else { return false }
+        var raw: GhosttyRow = 0
+        var wraps = false
+        guard ghostty_grid_ref_row(&reference, &raw) == GHOSTTY_SUCCESS else { return false }
+        ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wraps)
+        return wraps
+    }
+
+    public var hasSelection: Bool {
+        lock.withLock {
+            var selection = GhosttySelection()
+            return ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS
+        }
     }
 
     /// Selects from one position to another, in the order of the text.
@@ -90,30 +109,50 @@ extension TerminalSession {
         lock.withLock { text(nil) ?? "" }
     }
 
-    /// Every line it holds, wrapped rows joined, for searching.
-    public func lines() -> [TextSearch.Line] {
-        defer { packWhenQuiet() }
-        let (text, wraps): (String, [Bool]) = lock.withLock {
-            guard let text = text(nil, joinsRows: false) else { return ("", []) }
-            var bar = GhosttyTerminalScrollbar()
-            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
-            let wraps = (0..<Int(bar.total)).map { row -> Bool in
-                guard var reference = reference(Position(row: row, column: 0)) else { return false }
-                var raw: GhosttyRow = 0
-                var wraps = false
-                guard ghostty_grid_ref_row(&reference, &raw) == GHOSTTY_SUCCESS else { return false }
-                ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wraps)
-                return wraps
-            }
-            return (text, wraps)
+    /// Some of the lines it holds, wrapped rows joined, and the row to go on
+    /// from for the rest; nil when these are the last.
+    func lines(from first: Int, rows count: Int) -> (lines: [TextSearch.Line], next: Int?) {
+        let (text, wrapped, start, next): (String, [Bool], Int, Int?) = lock.withLock {
+            let dropped = countDropped()
+            var total = 0
+            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &total)
+            let start = max(0, first - dropped)
+            guard start < total else { return ("", [], first, nil) }
+            var end = min(total, start + count) - 1
+            // To the end of a line.
+            while end + 1 < total, wraps(row: end) { end += 1 }
+            guard let from = reference(row: start), let to = reference(row: end, column: columns - 1),
+                  let text = text(GhosttySelection(start: from, end: to, rectangle: false), joinsRows: false) else { return ("", [], first, nil) }
+            return (text, (start...end).map(wraps), start + dropped, end + 1 < total ? end + 1 + dropped : nil)
         }
         var lines: [TextSearch.Line] = []
         var isOpen = false
         for (row, part) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            if isOpen { lines[lines.count - 1].text += part; lines[lines.count - 1].rows += 1 } else { lines.append(.init(row: row, rows: 1, text: String(part))) }
-            isOpen = wraps.indices.contains(row) && wraps[row]
+            if isOpen { lines[lines.count - 1].text += part; lines[lines.count - 1].rows += 1 } else { lines.append(.init(row: start + row, rows: 1, text: String(part))) }
+            isOpen = wrapped.indices.contains(row) && wrapped[row]
         }
-        return lines
+        return (lines, next)
+    }
+
+    /// Finds a text in everything from a row on. What is before settled in
+    /// the answer can't change any more, so the next search can go on there.
+    public func matches(of search: TextSearch, from first: Int = 0) -> (matches: [TextSearch.Match], settled: Int, dropped: Int) {
+        defer { packWhenQuiet() }
+        var found: [TextSearch.Match] = []
+        var next: Int? = first
+        // A part at a time, so that nothing waits long for the lock.
+        while let from = next, !Task.isCancelled {
+            let part = lines(from: from, rows: 2000)
+            found += search.matches(in: part.lines)
+            next = part.next
+        }
+        return lock.withLock {
+            let dropped = countDropped()
+            var history = 0
+            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &history)
+            while history > 0, wraps(row: history - 1) { history -= 1 }
+            return (found, dropped + history, dropped)
+        }
     }
 
     /// The address a program gave the text of a cell (OSC 8).
@@ -137,7 +176,7 @@ extension TerminalSession {
             var isAbovePrompt = false
             while row >= 0 {
                 defer { row -= 1 }
-                guard var reference = reference(Position(row: row, column: 0)) else { continue }
+                guard var reference = reference(row: row) else { continue }
                 var cell: GhosttyCell = 0
                 var role = GHOSTTY_CELL_SEMANTIC_OUTPUT
                 guard ghostty_grid_ref_cell(&reference, &cell) == GHOSTTY_SUCCESS else { continue }

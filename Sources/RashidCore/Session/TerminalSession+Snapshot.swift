@@ -22,7 +22,7 @@ extension TerminalSession {
             readCursor()
             var bar = GhosttyTerminalScrollbar()
             ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
-            screen.firstRow = Int(bar.offset) - screen.above
+            screen.firstRow = countDropped() + Int(bar.offset) - screen.above
             var pointer = GHOSTTY_MOUSE_SHAPE_TEXT
             ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &pointer)
             screen.pointer = PointerShape(rawValue: Int(pointer.rawValue)) ?? .text

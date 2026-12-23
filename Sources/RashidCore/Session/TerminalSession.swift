@@ -107,8 +107,14 @@ public final class TerminalSession: @unchecked Sendable {
     /// The shell marks its commands, so their start and end are known.
     let marksCommands = Atomic(false)
 
+    /// Rows that fell off the top of the history, for counting the others.
+    var dropped = 0
+    /// Follows a row of the history whose number is known.
+    var ruler: GhosttyTrackedGridRef?
+    var rulerRow = 0
+
     /// Rows above the screen that a snapshot includes.
-    static let overscan = 6
+    static let overscan = 16
 
     public init(launch: Launch, columns: Int, rows: Int, palette: Palette, isDark: Bool, scrollback: Int, quietTime: Double = 3) throws {
         self.quietTime = quietTime
@@ -160,6 +166,7 @@ public final class TerminalSession: @unchecked Sendable {
         ghostty_render_state_row_cells_free(rowCells)
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
+        ghostty_tracked_grid_ref_free(ruler)
         ghostty_terminal_free(terminal)
         name.deallocate()
         terminfo.deallocate()

@@ -94,7 +94,7 @@ final class Harness: TerminalSessionDelegate {
     @Test func everyLineIsSearchedInItsRow() async throws {
         let harness = try Harness("/bin/sh", ["-c", "for i in $(seq 1 30); do echo line $i; done; echo; echo 'السلام عليكم ورحمة الله وبركاته يا أصدقاء من كل مكان'; echo end"], columns: 20, rows: 6)
         try await harness.wait("the end") { harness.ended }
-        let lines = harness.session.lines()
+        let lines = harness.session.lines(from: 0, rows: 7).lines + harness.session.lines(from: 7, rows: 1000).lines
         #expect(lines[4].text == "line 5" && lines[4].row == 4)
         let arabic = try #require(lines.first { $0.text.hasPrefix("السلام") })
         #expect(arabic.row == 31 && arabic.rows == 3)
@@ -264,6 +264,30 @@ final class Harness: TerminalSessionDelegate {
         let loose = harness.session.historyMemory.loose
         try await harness.wait("the packing") { harness.session.historyMemory.packed > 0 && harness.session.historyMemory.loose < loose / 4 }
         // It reads the same.
-        #expect(harness.session.lines().filter { !$0.text.isEmpty }.count == 20000)
+        #expect(harness.session.lines(from: 0, rows: .max / 2).lines.filter { !$0.text.isEmpty }.count == 20000)
+    }
+
+    /// Old rows go once the history is full; the others keep their numbers.
+    @Test func aRowKeepsItsNumber() async throws {
+        let harness = try Harness("/bin/sh", ["-c", "seq 1 1500; read x; seq 1501 4000; read x; seq 4001 8000; read x; printf '\\033[3J'; echo last"], columns: 20, rows: 6, scrollback: 6000)
+        try await harness.wait("the first part") { harness.lines.contains("1500") }
+        let search = TextSearch("1490")!, first = harness.session.matches(of: search)
+        let row = try #require(first.matches.first?.row)
+        #expect(row == 1489 && first.settled > 1489)
+        harness.session.type("\r")
+        try await harness.wait("the second part") { harness.lines.contains("4000") }
+        #expect(harness.session.matches(of: TextSearch("3990")!, from: first.settled).matches.map(\.row) == [3990])
+        #expect(harness.session.matches(of: search).matches.map(\.row) == [1489])
+        harness.session.type("\r")
+        try await harness.wait("the third part") { harness.lines.contains("8000") }
+        let third = harness.session.matches(of: TextSearch("7990")!, from: 3000)
+        #expect(third.matches.map(\.row) == [7991] && third.dropped > 1490)
+        #expect(harness.session.matches(of: search).matches.isEmpty)
+        harness.session.scroll(to: .row(7900))
+        let screen = try #require(harness.session.snapshot())
+        #expect(screen.firstRow + screen.above == 7900)
+        harness.session.type("\r")
+        try await harness.wait("the end") { harness.ended }
+        #expect(harness.session.matches(of: TextSearch("last")!).matches.first?.row ?? 0 > 7990)
     }
 }

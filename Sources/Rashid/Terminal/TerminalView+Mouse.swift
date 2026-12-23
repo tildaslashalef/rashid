@@ -44,7 +44,7 @@ extension TerminalView {
         if point.y < 0 { session.scroll(lines: -1) } else if point.y > bounds.height { session.scroll(lines: 1) }
         let at = cell(at: point)
         let position = session.position(row: at.row, column: at.column)
-        if position != anchor || granularity != .cell || session.selectedText != nil { session.select(from: anchor, to: position, by: granularity) }
+        if position != anchor || granularity != .cell || session.hasSelection { session.select(from: anchor, to: position, by: granularity) }
     }
 
     override func mouseUp(with event: NSEvent) {
