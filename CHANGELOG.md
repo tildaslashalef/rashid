@@ -11,6 +11,7 @@ preview until it has been used enough to be called stable.
 - **Retype Word on Other Keyboard** (⇧⌘K) turns a word typed on the wrong keyboard into the one you meant.
 - Each pane can remember its keyboard: Arabic in one, English in another.
 - Persian, Urdu and Hebrew are tested languages, and search knows their letters.
+- Results of `grep -n` keep the file and line number at the left, also when the file has an Arabic name.
 
 ### Commands
 

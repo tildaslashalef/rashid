@@ -340,6 +340,9 @@ struct LineText {
             index += 1
         }
 
+        let place = placeEnd(from: first)
+        if let place { cuts.append(place) }
+
         var walls = walls(from: first, columnsApart: columnsApart)
         if !columnsApart, direction == .rightToLeft || (arabicAtRight && direction == .automatic && cuts.isEmpty && isArabicLine(from: first)) {
             return ([Part(range: 0..<scalars.count, base: 1)], walls)
@@ -362,7 +365,7 @@ struct LineText {
             if let boxed, boxed.contains(start), start >= marker {
                 return Part(range: start..<end, base: direction == .leftToRight ? 0 : direction == .rightToLeft ? 1 : nil)
             }
-            return Part(range: start..<end, base: roles[start] == .prompt ? 0 : base)
+            return Part(range: start..<end, base: roles[start] == .prompt || start < place ?? 0 ? 0 : base)
         }
         return (parts, walls)
     }
@@ -408,6 +411,23 @@ struct LineText {
 
     private func isAlone(_ index: Int) -> Bool {
         index > 0 && scalars[index - 1] == 0x20 && index + 1 < scalars.count && scalars[index + 1] == 0x20
+    }
+
+    /// The end of a place in a file, as grep -n and compilers put it before
+    /// a text: "name.swift:12:", "name.swift:12:5:".
+    private func placeEnd(from first: Int) -> Int? {
+        guard roles.allSatisfy({ $0 == .output }), let colon = scalars[first...].firstIndex(where: { $0 == 0x3A || $0 == 0x20 }), scalars[colon] == 0x3A else { return nil }
+        // A name with an extension, so that a time or a field isn't taken for it.
+        let name = scalars[first..<colon]
+        guard let dot = name.lastIndex(of: 0x2E), dot > first, (1...8).contains(colon - dot - 1), name[(dot + 1)...].allSatisfy({ $0 < 0x80 && Script.strength($0) == .left || (0x30...0x39).contains($0) }),
+              name[(dot + 1)...].contains(where: { Script.strength($0) == .left }) else { return nil }
+        var end: Int?
+        var index = colon + 1
+        while let next = scalars[index...].firstIndex(where: { !(0x30...0x39).contains($0) }), next > index, scalars[next] == 0x3A {
+            index = next + 1
+            end = index
+        }
+        return end.flatMap { $0 < scalars.count ? $0 : nil }
     }
 
     /// The end of a leading marker and its space: "❯ ", "> ", "● ", "- ".

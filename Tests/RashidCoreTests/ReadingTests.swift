@@ -103,6 +103,23 @@ func read(_ text: String, role: Cell.Role = .output, direction: TextDirection = 
         #expect(read(text, role: .input) == expected)
     }
 
+    /// What grep -n and compilers print: the place stays at the left, as a line
+    /// number does, and the text after it has its own direction.
+    @Test(arguments: [
+        ("مصر-القديمة.md:3:- توحدت البلاد", "‹مصر-القديمة›.md:3:‹البلاد توحدت -›"),
+        ("مصر-القديمة.md:1:# مصر", "‹مصر-القديمة›.md:1:‹مصر #›"),
+        ("notes/حجر.md:12:ظلت صامتة", "notes/‹حجر›.md:12:‹صامتة ظلت›"),
+        ("cart.ts:12:5:ظلت total صامتة", "cart.ts:12:5:‹صامتة ›total‹ ظلت›"),
+        ("حجر.md:12:let x = 5", "‹حجر›.md:12:let x = 5"),
+        // Not a place in a file.
+        ("الساعة 12:30: بدأ", "‹بدأ :›12:30‹ الساعة›"),
+        ("ملف.txt: غير موجود", "‹موجود غير :›‹ملف›.txt"),
+    ])
+    func aPlaceInAFileStaysAtTheLeft(text: String, expected: String) {
+        let seen = read(text)
+        #expect(seen == expected, "\(seen)")
+    }
+
     @Test func aPathInAnArabicLineIsOnePiece() {
         #expect(read("افتح مستندات/ملف.txt ثم احفظ") == "‹احفظ ثم ›‹مستندات›/‹ملف›.txt‹ افتح›")
         #expect(read("راجع https://example.com/ar/متجر?id=5 الآن") == "‹الآن ›https://example.com/ar/‹متجر›?id=5‹ راجع›")

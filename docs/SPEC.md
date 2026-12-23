@@ -37,7 +37,8 @@ these steps:
 - **The prompt is not part of the input.** Shells that mark their prompt
   (OSC 133) say where it ends; for the others the session marks the input.
 - **Markers and line numbers stay at the left:** `❯`, `-`, `●`, and numbers that
-  are set in from the edge or have another color than the text.
+  are set in from the edge or have another color than the text. So does a place
+  in a file, as `grep -n` and compilers print it: `ملف.md:12:`.
 - **Text alone in a box** has a direction of its own.
 
 UAX #9 knows letters, not words, so these are kept in one piece as well:

@@ -54,8 +54,8 @@ The version stays `1.0.0-preview.N` until the user says it is stable.
 
 - `LineOrder` joins wrapped rows, keeps columns apart (box rules, ` | `, two
   or more spaces), separates the prompt from the input (OSC 133; the session
-  marks the input itself for shells that don't), and leaves markers and line
-  numbers at the left. A text alone between vertical rules, such as an input in
+  marks the input itself for shells that don't), and leaves markers, line
+  numbers and places in files (`name.md:12:`) at the left. A text alone between vertical rules, such as an input in
   a box, has its own direction.
 - An input keeps one place after its last letter, so the text stays still
   while the cursor moves through it. The cursor after the text goes where the
