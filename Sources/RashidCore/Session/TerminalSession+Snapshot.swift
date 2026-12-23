@@ -17,9 +17,12 @@ extension TerminalSession {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.notify() }
                 return nil
             }
+            let next = playPictures()
             guard ghostty_render_state_update(renderState, terminal) == GHOSTTY_SUCCESS else { return nil }
             readRows()
             readCursor()
+            readPictures(above: screen.above)
+            screen.nextFrame = next
             var bar = GhosttyTerminalScrollbar()
             ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
             screen.firstRow = countDropped() + Int(bar.offset) - screen.above
@@ -99,6 +102,8 @@ extension TerminalSession {
         if tag == GHOSTTY_CELL_CONTENT_CODEPOINT || tag == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME {
             ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CODEPOINT, &cell.scalar)
         }
+        // It keeps a place for a part of a picture, and shows nothing itself.
+        if cell.scalar == 0x10EEEE { cell.scalar = 0; tag = GHOSTTY_CELL_CONTENT_CODEPOINT }
         if tag == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME {
             var scalars = [UInt32](repeating: 0, count: 16)
             let count = scalars.withUnsafeMutableBufferPointer { buffer in

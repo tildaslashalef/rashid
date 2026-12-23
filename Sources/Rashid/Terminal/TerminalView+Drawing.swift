@@ -13,22 +13,36 @@ extension TerminalView {
         let first = max(screen.above, screen.above + Int((dirtyRect.minY - Self.inset.top) / height) - 1)
         let last = min(screen.rows.count - 1, screen.above + Int((dirtyRect.maxY - Self.inset.top) / height) + 1)
         guard first <= last else { return }
-        for row in first...last {
-            if row == inspectedRow {
-                context.setFillColor(painter.color(palette.cursor, opacity: 0.14))
-                context.fill(rect(ofRow: row))
-            }
-            context.saveGState()
-            context.translateBy(x: Self.inset.left, y: 0)
-            painter.draw(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, selection: screen.selections[row], in: context) {
-                self.drawHighlights(row, context)
-                if row == self.screen.cursor?.row { self.drawCursor(context, origin: Self.inset.left) }
-            }
-            drawLink(row, context)
-            context.restoreGState()
+        let rows = first...last
+        if let inspectedRow, rows.contains(inspectedRow) {
+            context.setFillColor(painter.color(palette.cursor, opacity: 0.14))
+            context.fill(rect(ofRow: inspectedRow))
         }
+        // From the bottom up. Each pass goes over all the rows, because
+        // pictures and tall letters reach into others.
+        context.saveGState()
+        context.translateBy(x: Self.inset.left, y: 0)
+        drawPictures(.belowBackground, in: rows, context)
+        for row in rows {
+            painter.drawBackground(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, selection: screen.selections[row], in: context)
+        }
+        drawPictures(.belowText, in: rows, context)
+        for row in rows {
+            drawHighlights(row, context)
+            if row == screen.cursor?.row { drawCursor(context, origin: Self.inset.left) }
+            painter.drawText(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, in: context)
+            drawLink(row, context)
+        }
+        drawPictures(.aboveText, in: rows, context)
+        context.restoreGState()
         drawMarkedText(context)
         drawScrollbar(context)
+    }
+
+    private func drawPictures(_ layer: ScreenPicture.Layer, in rows: ClosedRange<Int>, _ context: CGContext) {
+        for picture in screen.pictures where picture.layer == layer && picture.row <= rows.upperBound && picture.row + picture.rows > rows.lowerBound {
+            painter.draw(picture, at: CGPoint(x: CGFloat(picture.column) * fonts.cell.width, y: rect(ofRow: picture.row).minY), in: context)
+        }
     }
 
     func drawCursor(_ context: CGContext, origin: CGFloat) {

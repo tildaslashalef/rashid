@@ -119,6 +119,10 @@ public struct Screen: Equatable, Sendable {
     /// Its row counts from the first in rows.
     public var cursor: Cursor?
     public var pointer = PointerShape.text
+    /// In the order to draw them.
+    public var pictures: [ScreenPicture] = []
+    /// When a picture that plays goes on.
+    public var nextFrame: Duration?
 
     public init(columns: Int = 0, above: Int = 0, rows: [ScreenRow] = [], selections: [ClosedRange<Int>?] = [], cursor: Cursor? = nil) {
         self.columns = columns

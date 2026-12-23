@@ -302,12 +302,13 @@ private struct Sample: View {
                 for (index, line) in lines.enumerated() {
                     let shape = RowShape(row: line, order: orders[index], fonts: fonts)
                     let top = 10 + CGFloat(index) * fonts.cell.height
-                    painter.draw(line, shape: shape, top: top, selection: nil, in: cg) {
-                        guard let cursor, cursor.row == index else { return }
+                    painter.drawBackground(line, shape: shape, top: top, selection: nil, in: cg)
+                    if let cursor, cursor.row == index {
                         let edge = shape.edges[cursor.column]
                         style.draw(style.shape, in: CGRect(x: edge.lowerBound, y: top, width: min(edge.upperBound - edge.lowerBound, fonts.cell.width), height: fonts.cell.height),
                                    isRightToLeft: orders[index].isRightToLeft(cursor.column), isEmpty: true, painter: painter, context: cg)
                     }
+                    painter.drawText(line, shape: shape, top: top, in: cg)
                 }
             }
         }

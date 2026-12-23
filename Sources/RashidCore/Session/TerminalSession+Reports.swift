@@ -102,10 +102,7 @@ extension TerminalSession {
 
         listenToReports()
 
-        // The library would take pictures (kitty graphics) and say so, but
-        // nothing here draws them yet. No room for any turns that off.
-        var pictures: UInt64 = 0
-        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &pictures)
+        allowPictures()
 
         var lines = scrollback
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)

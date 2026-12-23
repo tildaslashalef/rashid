@@ -30,6 +30,7 @@ final class TerminalView: NSView {
     var shapes: [RowShape?] = []
     var painter: RowPainter
     var refreshScheduled = false
+    private var playing: Task<Void, Never>?
     var lastRefresh = ContinuousClock.now
 
     var direction: TextDirection { didSet { if direction != oldValue { relayout() } } }
@@ -155,6 +156,17 @@ final class TerminalView: NSView {
         guard let new = session.snapshot() else { return }
         show(new)
         delegate?.terminalViewDidRefresh(self)
+        playOn()
+    }
+
+    /// Goes on with pictures that play, as long as somebody can see them.
+    private func playOn() {
+        guard let next = screen.nextFrame, window?.occlusionState.contains(.visible) == true else { return }
+        playing?.cancel()
+        playing = Task { [weak self] in
+            try? await Task.sleep(for: next)
+            if !Task.isCancelled { self?.scheduleRefresh() }
+        }
     }
 
     func relayout() {
@@ -190,7 +202,7 @@ final class TerminalView: NSView {
         shapes = newShapes
         if link != nil, !changed.isEmpty { link = nil }
         if search != nil { findHighlights() }
-        guard same else { needsDisplay = true; return }
+        guard same, old.pictures == new.pictures else { needsDisplay = true; return }
         for row in changed where row >= new.above {
             // Marks reach into the row above.
             setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -fonts.reach))

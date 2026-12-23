@@ -65,27 +65,43 @@ public struct RowPainter {
         CGColor(colorSpace: space, components: [CGFloat(rgb.r) / 255, CGFloat(rgb.g) / 255, CGFloat(rgb.b) / 255, opacity])!
     }
 
-    public func draw(_ row: ScreenRow, shape: RowShape, top: CGFloat, selection: ClosedRange<Int>?, in context: CGContext,
-                     beneathText: () -> Void = {}) {
-        let height = fonts.cell.height
-        drawBackgrounds(row, shape: shape, top: top, in: context)
+    /// What is behind the text: colours that programs set, and the selection.
+    public func drawBackground(_ row: ScreenRow, shape: RowShape, top: CGFloat, selection: ClosedRange<Int>?, in context: CGContext) {
+        drawFills(row, shape: shape, top: top, in: context)
         if var selection {
             // Up to the end of the text: the rest of the row can be on the
             // other side of it.
             selection = selection.lowerBound...min(selection.upperBound, max(selection.lowerBound, row.textEnd - 1))
             context.setFillColor(color(palette.selection, opacity: palette.selectionOpacity))
             for span in shape.spans(selection) {
-                context.fill(CGRect(x: span.lowerBound, y: top, width: span.upperBound - span.lowerBound, height: height))
+                context.fill(CGRect(x: span.lowerBound, y: top, width: span.upperBound - span.lowerBound, height: fonts.cell.height))
             }
         }
-        beneathText()
+    }
+
+    public func drawText(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
         for column in shape.boxes {
             let edge = shape.edges[column]
-            BoxDrawing.draw(row.cells[column].scalar, in: CGRect(x: edge.lowerBound, y: top, width: edge.upperBound - edge.lowerBound, height: height),
+            BoxDrawing.draw(row.cells[column].scalar, in: CGRect(x: edge.lowerBound, y: top, width: edge.upperBound - edge.lowerBound, height: fonts.cell.height),
                             pixel: fonts.pixel, color: ink(row.cells[column]), context: context)
         }
         drawGlyphs(row, shape: shape, top: top, in: context)
         drawLines(row, shape: shape, top: top, in: context)
+    }
+
+    /// Draws a picture with its first cell at a place.
+    public func draw(_ picture: ScreenPicture, at place: CGPoint, in context: CGContext) {
+        let image = picture.image.image, source = picture.source
+        let isWhole = source == CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        guard let part = isWhole ? image : image.cropping(to: source) else { return }
+        let frame = CGRect(x: place.x + picture.frame.minX * fonts.pixel, y: place.y + picture.frame.minY * fonts.pixel,
+                           width: picture.frame.width * fonts.pixel, height: picture.frame.height * fonts.pixel)
+        context.saveGState()
+        context.interpolationQuality = .high
+        context.translateBy(x: frame.minX, y: frame.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(part, in: CGRect(origin: .zero, size: frame.size))
+        context.restoreGState()
     }
 
     // MARK: Parts
@@ -106,7 +122,7 @@ public struct RowPainter {
         cell.style.contains(.inverse) ? cell.foreground ?? palette.foreground : cell.background
     }
 
-    private func drawBackgrounds(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
+    private func drawFills(_ row: ScreenRow, shape: RowShape, top: CGFloat, in context: CGContext) {
         for (range, column) in shape.leftovers {
             guard let rgb = fill(row.cells[column]) else { continue }
             context.setFillColor(color(rgb))

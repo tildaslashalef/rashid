@@ -72,14 +72,36 @@ final class Harness: TerminalSessionDelegate {
                                    .commandStarted, .commandEnded(exitCode: 3)])
     }
 
-    /// A program asks before it sends a picture. Rashid draws none, so it
-    /// must not say it can: with no answer, the program shows something else.
-    @Test func picturesAreNotPromised() async throws {
-        let ask = #"stty raw -echo; printf '\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\033\\\033[c'; answer=$(dd bs=1 count=4 2>/dev/null | od -An -tx1); stty sane; echo "answer:$answer""#
-        let harness = try Harness("/bin/sh", ["-c", ask])
+    /// A program asks before it sends a picture, and one that it would have
+    /// Rashid read from a file is refused.
+    @Test(arguments: [("t=d,f=24;AAAA", "OK"), ("t=f,f=24;L2V0Yy9wYXNzd2Q=", "")]) func picturesArePromised(ask: String, answer: String) async throws {
+        let script = #"stty raw -echo; printf '\033_Gi=31,s=1,v=1,a=q,\#(ask)\033\\\033[c'; answer=$(dd bs=1 count=12 2>/dev/null | tr -d '\033'); stty sane; echo "answer:$answer""#
+        let harness = try Harness("/bin/sh", ["-c", script])
         try await harness.wait("the end") { harness.ended }
-        // The answer to the second question, ESC [ ? 6, comes first.
-        #expect(harness.session.allText.replacing(" ", with: "").contains("answer:1b5b3f36"))
+        #expect(harness.session.allText.contains("answer:_Gi=31;"))
+        #expect(harness.session.allText.contains("answer:_Gi=31;OK") == !answer.isEmpty)
+    }
+
+    @Test func aPictureHasAPlaceAndItsPixels() async throws {
+        let pixels = Data([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128]).base64EncodedString()
+        let harness = try Harness("/usr/bin/printf", ["%s", "one\r\n\u{1B}_Ga=T,f=32,s=2,v=2,c=4,r=2,z=-1;\(pixels)\u{1B}\\"])
+        try await harness.wait("the end") { harness.ended }
+        let screen = try #require(harness.session.snapshot())
+        let picture = try #require(screen.pictures.first)
+        #expect(picture.row == screen.above + 1 && picture.column == 0 && picture.rows == 2 && picture.columns == 4)
+        #expect(picture.layer == .belowText && picture.image.image.width == 2)
+        let copy = picture.image.image.dataProvider?.data as Data?
+        #expect(copy?.prefix(4) == Data([255, 0, 0, 255]))
+        // The same pixels are not copied again.
+        #expect(harness.session.snapshot()?.pictures.first == picture)
+    }
+
+    @Test func aPNGIsReadAndOtherFilesAreNot() throws {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")!
+        let pixels = try #require(PictureDecoder.pixels(ofPNG: png))
+        #expect(pixels.width == 1 && pixels.height == 1 && pixels.data.count == 4)
+        #expect(PictureDecoder.pixels(ofPNG: Data("GIF89a".utf8)) == nil)
+        #expect(!PictureDecoder.isReasonable(width: 100_000, height: 1) && !PictureDecoder.isReasonable(width: 9000, height: 9000))
     }
 
     @Test func allTheLinesAskedForAreKept() async throws {

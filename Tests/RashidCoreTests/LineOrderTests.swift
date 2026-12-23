@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import RashidCore
@@ -202,4 +203,15 @@ func mirrored(_ text: String) -> String { String(String.UnicodeScalarView(text.u
 extension String {
     var trimmed: String { String(trimmedEnd.drop { $0 == " " }) }
     var trimmedEnd: String { String(reversed().drop { $0 == " " }.reversed()) }
+
+    /// At the right edge it could be over the picture.
+    @Test func textBesideAPictureStaysWhereItIs() throws {
+        let image = CGImage(width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                            provider: CGDataProvider(data: Data([0]) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        var screen = Screen(columns: 12, rows: [ScreenRow("سلام", columns: 12), ScreenRow("سلام", columns: 12)], selections: [nil, nil])
+        screen.pictures = [ScreenPicture(image: PictureImage(image: image, generation: 1), layer: .aboveText, order: 0, row: 1, column: 6, rows: 1, columns: 4, frame: .zero, source: .zero)]
+        let orders = LineOrder.order(screen, direction: .automatic, arabicAtRight: true)
+        #expect(orders[0].visual[0] == 11)
+        #expect(orders[1].visual[0] == 3)
+    }
 }

@@ -67,7 +67,11 @@ public enum LineOrder {
             while end + 1 < screen.rows.count, screen.rows[end].wraps { end += 1 }
             var cursor: (row: Int, column: Int)?
             if let at = screen.cursor, (start...end).contains(at.row) { cursor = (at.row - start, at.column) }
-            result += order(line: Array(screen.rows[start...end]), columns: screen.columns, cursor: cursor, direction: direction, arabicAtRight: arabicAtRight)
+            // Text beside a picture stays where the program put it: at the
+            // other edge it could be over the picture.
+            let isPlaced = !screen.pictures.isEmpty && screen.hasPicture(in: start...end)
+            result += order(line: Array(screen.rows[start...end]), columns: screen.columns, cursor: cursor,
+                            direction: isPlaced && direction == .rightToLeft ? .automatic : direction, arabicAtRight: arabicAtRight && !isPlaced)
             start = end + 1
         }
         return result

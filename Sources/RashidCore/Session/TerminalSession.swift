@@ -73,6 +73,7 @@ public final class TerminalSession: @unchecked Sendable {
     let renderState: GhosttyRenderState
     var rowIterator: GhosttyRenderStateRowIterator?
     var rowCells: GhosttyRenderStateRowCells?
+    var pictureIterator: GhosttyRenderStateImageIterator?
     let encoder: GhosttyKeyEncoder
     let event: GhosttyKeyEvent
     let mouseEncoder: GhosttyMouseEncoder
@@ -91,6 +92,10 @@ public final class TerminalSession: @unchecked Sendable {
 
     // Guarded by the lock.
     var screen = Screen()
+    /// The pictures in view, by their number.
+    var images: [UInt32: PictureImage] = [:]
+    var picturesGeneration: UInt64 = 0
+    var picturesAbove = 0
     var columns: Int
     var rows: Int
     var cellPixels = (width: 8, height: 16)
@@ -122,6 +127,7 @@ public final class TerminalSession: @unchecked Sendable {
         self.rows = max(1, rows)
         self.palette = palette
         self.isDark = isDark
+        _ = PictureDecoder.ready
         pty = try Pty(launch, columns: self.columns, rows: self.rows)
         func kept(_ text: String) -> UnsafeMutableBufferPointer<UInt8> {
             let place = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: text.utf8.count)
@@ -141,6 +147,7 @@ public final class TerminalSession: @unchecked Sendable {
               ghostty_render_state_new(nil, &state) == GHOSTTY_SUCCESS, let state,
               ghostty_render_state_row_iterator_new(nil, &rowIterator) == GHOSTTY_SUCCESS,
               ghostty_render_state_row_cells_new(nil, &rowCells) == GHOSTTY_SUCCESS,
+              ghostty_render_state_image_iterator_new(nil, &pictureIterator) == GHOSTTY_SUCCESS,
               ghostty_key_encoder_new(nil, &encoder) == GHOSTTY_SUCCESS, let encoder,
               ghostty_key_event_new(nil, &event) == GHOSTTY_SUCCESS, let event,
               ghostty_mouse_encoder_new(nil, &mouseEncoder) == GHOSTTY_SUCCESS, let mouseEncoder,
@@ -153,6 +160,8 @@ public final class TerminalSession: @unchecked Sendable {
         self.mouseEncoder = mouseEncoder
         self.mouseEvent = mouseEvent
 
+        // Without the size of a cell it can't place a picture.
+        ghostty_terminal_resize(terminal, UInt16(self.columns), UInt16(self.rows), UInt32(cellPixels.width), UInt32(cellPixels.height))
         configure(scrollback: scrollback)
         read()
     }
@@ -163,6 +172,7 @@ public final class TerminalSession: @unchecked Sendable {
         ghostty_mouse_encoder_free(mouseEncoder)
         ghostty_key_event_free(event)
         ghostty_key_encoder_free(encoder)
+        ghostty_render_state_image_iterator_free(pictureIterator)
         ghostty_render_state_row_cells_free(rowCells)
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
