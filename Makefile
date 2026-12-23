@@ -2,6 +2,8 @@
 # target says which one it runs.
 #
 #   make check      build and test
+#   make perf       times reading, drawing, finding and memory
+#                   (ARGS="--app", ARGS="--against HEAD~1")
 #   make run        a development build, run
 #   make release    build/Rashid.app as a release bundle
 #   make dmg        build/Rashid-<version>.dmg from a fresh release bundle
@@ -23,10 +25,10 @@ ARGS ?=
 VERSION := $(shell tr -d '[:space:]' < VERSION)
 VT := Vendor/ghostty-vt.xcframework
 
-.PHONY: help build test check run bundle release dmg install vt brand clean
+.PHONY: help build test check perf run bundle release dmg install vt brand clean
 
 help:
-	@sed -n '4,13p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '4,15p' Makefile | sed 's/^# \{0,1\}//'
 
 $(VT):
 	scripts/vt.sh
@@ -41,6 +43,9 @@ test: $(VT)
 	swift test
 
 check: build test
+
+perf: $(VT)
+	scripts/perf.sh $(ARGS)
 
 run:
 	scripts/run.sh $(if $(ARGS),-- $(ARGS))

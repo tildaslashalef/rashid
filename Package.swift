@@ -27,6 +27,8 @@ let package = Package(
         ),
         // Draws the app icon and the brand files.
         .executableTarget(name: "RashidRender", dependencies: ["RashidBrand"], swiftSettings: [.defaultIsolation(MainActor.self)]),
+        // Times the core and the drawing (scripts/perf.sh). Not in the app.
+        .executableTarget(name: "RashidBench", dependencies: ["RashidCore"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         .testTarget(name: "RashidCoreTests", dependencies: ["RashidCore"]),
     ],
     swiftLanguageModes: [.v6]
