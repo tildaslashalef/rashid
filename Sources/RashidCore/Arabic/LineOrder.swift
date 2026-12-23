@@ -84,8 +84,11 @@ public enum LineOrder {
         let isAtRight = parts.count == 1 && parts[0].base == 1
         var levels = [UInt8](repeating: 0, count: text.scalars.count)
         var bases = [UInt8](repeating: 0, count: text.scalars.count)
+        var reading = LineReading(text.scalars, typedAt: text.typedAt)
         for part in parts {
-            let base = resolve(text.scalars[part.range], base: part.base, into: &levels, at: part.range.lowerBound)
+            let base = part.base ?? reading.base(of: part.range)
+            let spans = reading.spans(in: part.range, base: base, findsSentences: direction == .automatic && text.isOutput(part.range))
+            resolve(part.range, of: reading, base: base, spans: spans, into: &levels)
             for index in part.range { bases[index] = base }
         }
 
@@ -116,21 +119,32 @@ public enum LineOrder {
 
     // MARK: Levels
 
-    /// UAX #9 up to rule I2, for one part. Returns the level the part has as
-    /// a whole.
-    private static func resolve(_ scalars: ArraySlice<UInt32>, base: UInt8?, into levels: inout [UInt8], at start: Int) -> UInt8 {
+    /// UAX #9 up to rule I2, for one part. Its spans are each one letter to
+    /// the text around them, and then take their own order in that place, as
+    /// rule HL4 allows.
+    private static func resolve(_ range: Range<Int>, of reading: LineReading, base: UInt8, spans: [ReadingSpan], into levels: inout [UInt8]) {
+        var scalars = Array(reading.scalars[range])
+        for span in spans { for index in span.range { scalars[index - range.lowerBound] = span.placeholder } }
+        resolve(scalars, base: base, into: &levels, at: range.lowerBound)
+        for span in spans {
+            let outer = levels[span.range.lowerBound]
+            resolve(span.range, of: reading, base: span.base, spans: span.spans, into: &levels)
+            for index in span.range { levels[index] += outer - span.base }
+        }
+    }
+
+    private static func resolve(_ scalars: [UInt32], base: UInt8, into levels: inout [UInt8], at start: Int) {
         scalars.withUnsafeBufferPointer { buffer in
             var sequence = SBCodepointSequence(stringEncoding: SBStringEncoding(SBStringEncodingUTF32),
                                                stringBuffer: UnsafeRawPointer(buffer.baseAddress!), stringLength: SBUInteger(buffer.count))
-            guard let algorithm = SBAlgorithmCreate(&sequence) else { return 0 }
+            guard let algorithm = SBAlgorithmCreate(&sequence) else { return }
             defer { SBAlgorithmRelease(algorithm) }
-            guard let paragraph = SBAlgorithmCreateParagraph(algorithm, 0, SBUInteger(buffer.count), base ?? SBLevel(0xFE)) else { return 0 }
+            guard let paragraph = SBAlgorithmCreateParagraph(algorithm, 0, SBUInteger(buffer.count), base) else { return }
             defer { SBParagraphRelease(paragraph) }
             let count = min(buffer.count, Int(SBParagraphGetLength(paragraph)))
             if let resolved = SBParagraphGetLevelsPtr(paragraph) {
                 for index in 0..<count { levels[start + index] = resolved[index] }
             }
-            return SBParagraphGetBaseLevel(paragraph)
         }
     }
 
@@ -204,7 +218,7 @@ struct LineText {
     private var colors: [RGB?] = []
     private var rowStarts: [Int] = []
     /// The place kept for the next letter, after the text being typed.
-    private var typedAt: Int?
+    private(set) var typedAt: Int?
     private let hasCursor: Bool
 
     init(rows: [ScreenRow], cursor: (row: Int, column: Int)?) {
@@ -260,6 +274,9 @@ struct LineText {
     }
 
     func rowRange(_ row: Int) -> Range<Int> { rowStarts[row]..<rowStarts[row + 1] }
+
+    /// What a program printed, as far as the shell says.
+    func isOutput(_ range: Range<Int>) -> Bool { range.first.map { roles[$0] == .output } ?? false }
 
     /// The cursor after the text continues in the direction of the last
     /// letter: after Arabic, the next one appears to its left.
