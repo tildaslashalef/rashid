@@ -195,4 +195,25 @@ final class Harness: TerminalSessionDelegate {
         harness.session.terminate()
         try await harness.wait("the end") { harness.ended }
     }
+
+    /// Closing a pane closes its terminal, whatever its program makes of it.
+    @Test func aProgramThatIgnoresTheEndLosesItsTerminal() async throws {
+        let harness = try Harness("/bin/sh", ["-c", "trap '' HUP; echo ready; sleep 20"])
+        try await harness.wait("the start") { harness.lines.first == "ready" }
+        harness.session.terminate()
+        try await harness.wait("the end") { harness.ended }
+        #expect(!harness.session.isRunning)
+    }
+
+    @Test func aProgramThatIsNotThereEnds() async throws {
+        let harness = try Harness("/nowhere/at-all")
+        try await harness.wait("the end") { harness.ended }
+    }
+
+    @Test func aLongPasteArrivesWhole() async throws {
+        let harness = try Harness("/bin/sh", ["-c", "stty raw -echo; echo go; head -c 200000 | wc -c"])
+        try await harness.wait("the start") { harness.lines.first?.hasPrefix("go") == true }
+        harness.session.type(String(repeating: "x", count: 200_000))
+        try await harness.wait("the count") { harness.session.allText.contains("200000") }
+    }
 }

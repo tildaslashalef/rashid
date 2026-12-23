@@ -19,11 +19,17 @@ int cpty_spawn(const char *path, char *const argv[], char *const envp[], const c
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
         for (int s = 1; s < NSIG; s++) signal(s, SIG_DFL);
+        // Nothing of Rashid's own files is the program's business.
+        int files = getdtablesize();
+        if (files > 10240) files = 10240;
+        for (int file = 3; file < files; file++) close(file);
         if (cwd) (void)chdir(cwd);
         execve(path, argv, envp);
         _exit(127);
     }
     fcntl(fd, F_SETFD, FD_CLOEXEC);
+    // Its users wait with poll, so that they can be told to stop.
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     struct termios t;
     if (tcgetattr(fd, &t) == 0) {
         // Backspace deletes a whole UTF-8 character in canonical mode.
