@@ -63,6 +63,7 @@ enum Development {
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
         case "theme": if let theme = (TerminalTheme.builtIn + Settings.shared.ownThemes).first(where: { $0.id == value }) { Settings.shared.use(theme) }
         case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
+        case "settingsFile": Settings.shared.createFile()
         case "settings": SettingsWindow.show(SettingsPage(rawValue: value) ?? .general)
         case "scroll":
             func scrollers(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollers) }

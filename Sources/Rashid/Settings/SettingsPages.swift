@@ -32,8 +32,25 @@ struct GeneralPage: View {
             Section("New tabs and splits") {
                 Picker("New tabs and splits open in", selection: $settings.splitFolder) { ForEach(SplitFolder.allCases, id: \.self) { Text($0.title) } }
             }
+            Section("Your settings") {
+                LabeledContent {
+                    if settings.hasFile {
+                        Button("Edit") { NSWorkspace.shared.open(SettingsStore.file) }
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([SettingsStore.file]) }
+                    } else {
+                        Button("Create File") { settings.createFile() }
+                    }
+                } label: {
+                    Text("Settings as a text file")
+                    if let problem = settings.fileProblem { Text(problem).foregroundStyle(.red) } else {
+                        Text(settings.hasFile ? "\(path). What you change here is written into it, and what you change in it shows here" : "Makes \(path), for your dotfiles. The file then has your settings")
+                    }
+                }
+            }
         }
     }
+
+    private var path: String { (SettingsStore.file.path as NSString).abbreviatingWithTildeInPath }
 
     private func setOpensAtLogin(_ on: Bool) {
         do {

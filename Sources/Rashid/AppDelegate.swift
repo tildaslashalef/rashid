@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if Settings.shared.reopensWindows { SavedScreens.save(windows.flatMap { $0.workspace.tabs.flatMap { Array($0.panes.values) } }) }
         }
         windows.forEach { $0.workspace.closeEverything() }
+        Settings.shared.flush()
     }
 
     static func warning(about programs: [String]) -> String {

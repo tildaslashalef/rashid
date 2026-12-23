@@ -38,81 +38,87 @@ enum ArabicStart: String, CaseIterable {
 /// once.
 @Observable
 final class Settings {
-    static let shared = Settings()
+    static let shared = Settings(store: SettingsStore())
 
-    @ObservationIgnored private let defaults = AppData.defaults
+    @ObservationIgnored private let store: SettingsStore?
+    /// As Rashid comes.
+    @ObservationIgnored private static let usual = Settings(store: nil)
 
-    var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance.theme") } }
+    /// The text file with the settings, when the user made one.
+    private(set) var hasFile = false
+    private(set) var fileProblem: String?
+
+    var appearance: Appearance = .system { didSet { store?.set(appearance.rawValue, forKey: "appearance.theme") } }
     /// The theme on a light screen, and on a dark one.
-    var lightTheme: String { didSet { defaults.set(lightTheme, forKey: "themes.light") } }
-    var darkTheme: String { didSet { defaults.set(darkTheme, forKey: "themes.dark") } }
+    var lightTheme: String = TerminalTheme.standardLight.id { didSet { store?.set(lightTheme, forKey: "themes.light") } }
+    var darkTheme: String = TerminalTheme.standardDark.id { didSet { store?.set(darkTheme, forKey: "themes.dark") } }
     /// The window takes its colour from the theme too.
-    var tintsWindow: Bool { didSet { defaults.set(tintsWindow, forKey: "themes.tintsWindow") } }
+    var tintsWindow: Bool = true { didSet { store?.set(tintsWindow, forKey: "themes.tintsWindow") } }
     /// The themes the user brought in.
-    var ownThemes: [TerminalTheme] { didSet { defaults.set(try? JSONEncoder().encode(ownThemes), forKey: "themes.own") } }
+    var ownThemes: [TerminalTheme] = [] { didSet { store?.encode(ownThemes, "themes.own") } }
     /// From 0, tinted, to 1, clear.
-    var transparency: Double { didSet { defaults.set(transparency, forKey: "appearance.transparency") } }
+    var transparency: Double = 0.5 { didSet { store?.set(transparency, forKey: "appearance.transparency") } }
     /// How strong the text of the panes not in use is.
-    var inactiveStrength: Double { didSet { defaults.set(inactiveStrength, forKey: "appearance.inactiveStrength") } }
+    var inactiveStrength: Double = 0.82 { didSet { store?.set(inactiveStrength, forKey: "appearance.inactiveStrength") } }
 
-    var paneStyle: PaneStyle { didSet { defaults.set(paneStyle.rawValue, forKey: "interface.paneStyle") } }
-    var paneHeaders: PaneHeaders { didSet { defaults.set(paneHeaders.rawValue, forKey: "interface.paneHeaders") } }
+    var paneStyle: PaneStyle = .comfortable { didSet { store?.set(paneStyle.rawValue, forKey: "interface.paneStyle") } }
+    var paneHeaders: PaneHeaders = .always { didSet { store?.set(paneHeaders.rawValue, forKey: "interface.paneHeaders") } }
 
     /// The system's own when empty.
-    var fontFamily: String { didSet { defaults.set(fontFamily, forKey: "terminal.fontFamily") } }
-    var fontStyle: String { didSet { defaults.set(fontStyle, forKey: "terminal.fontStyle") } }
-    var fontSize: Double { didSet { defaults.set(fontSize, forKey: "terminal.fontSize") } }
-    var lineHeight: Double { didSet { defaults.set(lineHeight, forKey: "terminal.lineHeight") } }
-    var hasThickStrokes: Bool { didSet { defaults.set(hasThickStrokes, forKey: "terminal.hasThickStrokes") } }
-    var isDisplayP3: Bool { didSet { defaults.set(isDisplayP3, forKey: "terminal.isDisplayP3") } }
-    var usesOnlyThemeColors: Bool { didSet { defaults.set(usesOnlyThemeColors, forKey: "terminal.usesOnlyThemeColors") } }
+    var fontFamily: String = "" { didSet { store?.set(fontFamily, forKey: "terminal.fontFamily") } }
+    var fontStyle: String = "Regular" { didSet { store?.set(fontStyle, forKey: "terminal.fontStyle") } }
+    var fontSize: Double = Settings.usualFontSize { didSet { store?.set(fontSize, forKey: "terminal.fontSize") } }
+    var lineHeight: Double = 1.6 { didSet { store?.set(lineHeight, forKey: "terminal.lineHeight") } }
+    var hasThickStrokes: Bool = false { didSet { store?.set(hasThickStrokes, forKey: "terminal.hasThickStrokes") } }
+    var isDisplayP3: Bool = false { didSet { store?.set(isDisplayP3, forKey: "terminal.isDisplayP3") } }
+    var usesOnlyThemeColors: Bool = false { didSet { store?.set(usesOnlyThemeColors, forKey: "terminal.usesOnlyThemeColors") } }
     /// The other 240 colours come from the theme too.
-    var mixesAllColors: Bool { didSet { defaults.set(mixesAllColors, forKey: "terminal.mixesAllColors") } }
-    var boldIsBright: Bool { didSet { defaults.set(boldIsBright, forKey: "terminal.boldIsBright") } }
-    var cursor: CursorStyle {
+    var mixesAllColors: Bool = false { didSet { store?.set(mixesAllColors, forKey: "terminal.mixesAllColors") } }
+    var boldIsBright: Bool = false { didSet { store?.set(boldIsBright, forKey: "terminal.boldIsBright") } }
+    var cursor: CursorStyle = CursorStyle(shape: .block, blink: .off, thickness: 2, isRounded: true, isForced: false) {
         didSet {
-            defaults.set(cursor.shape.rawValue, forKey: "terminal.cursor")
-            defaults.set(cursor.blink.rawValue, forKey: "terminal.cursorBlink")
-            defaults.set(Double(cursor.thickness), forKey: "terminal.cursorThickness")
-            defaults.set(cursor.isRounded, forKey: "terminal.cursorIsRounded")
-            defaults.set(cursor.isForced, forKey: "terminal.cursorIsForced")
+            store?.set(cursor.shape.rawValue, forKey: "terminal.cursor")
+            store?.set(cursor.blink.rawValue, forKey: "terminal.cursorBlink")
+            store?.set(Double(cursor.thickness), forKey: "terminal.cursorThickness")
+            store?.set(cursor.isRounded, forKey: "terminal.cursorIsRounded")
+            store?.set(cursor.isForced, forKey: "terminal.cursorIsForced")
         }
     }
-    var optionKey: OptionKey { didSet { defaults.set(optionKey.rawValue, forKey: "terminal.optionKey") } }
+    var optionKey: OptionKey = .automatic { didSet { store?.set(optionKey.rawValue, forKey: "terminal.optionKey") } }
     /// Each pane goes on with the keyboard it was left with.
-    var remembersKeyboard: Bool { didSet { defaults.set(remembersKeyboard, forKey: "terminal.remembersKeyboard") } }
-    var keepsTextReadable: Bool { didSet { defaults.set(keepsTextReadable, forKey: "terminal.keepsTextReadable") } }
-    var scrollback: Int { didSet { defaults.set(scrollback, forKey: "terminal.scrollback") } }
-    var splitFolder: SplitFolder { didSet { defaults.set(splitFolder.rawValue, forKey: "terminal.splitFolder") } }
-    var marksTabs: Bool { didSet { defaults.set(marksTabs, forKey: "notifications.marksTabs") } }
-    var showsNotifications: Bool { didSet { defaults.set(showsNotifications, forKey: "notifications.shows") } }
-    var badgesDock: Bool { didSet { defaults.set(badgesDock, forKey: "notifications.badgesDock") } }
-    var playsSounds: Bool { didSet { defaults.set(playsSounds, forKey: "notifications.playsSounds") } }
-    var soundsBell: Bool { didSet { defaults.set(soundsBell, forKey: "notifications.soundsBell") } }
+    var remembersKeyboard: Bool = false { didSet { store?.set(remembersKeyboard, forKey: "terminal.remembersKeyboard") } }
+    var keepsTextReadable: Bool = true { didSet { store?.set(keepsTextReadable, forKey: "terminal.keepsTextReadable") } }
+    var scrollback: Int = 10_000 { didSet { store?.set(scrollback, forKey: "terminal.scrollback") } }
+    var splitFolder: SplitFolder = .same { didSet { store?.set(splitFolder.rawValue, forKey: "terminal.splitFolder") } }
+    var marksTabs: Bool = true { didSet { store?.set(marksTabs, forKey: "notifications.marksTabs") } }
+    var showsNotifications: Bool = true { didSet { store?.set(showsNotifications, forKey: "notifications.shows") } }
+    var badgesDock: Bool = true { didSet { store?.set(badgesDock, forKey: "notifications.badgesDock") } }
+    var playsSounds: Bool = true { didSet { store?.set(playsSounds, forKey: "notifications.playsSounds") } }
+    var soundsBell: Bool = true { didSet { store?.set(soundsBell, forKey: "notifications.soundsBell") } }
     /// Seconds after which the end of a command is worth telling; 0 for never.
-    var longCommand: Int { didSet { defaults.set(longCommand, forKey: "notifications.longCommand") } }
+    var longCommand: Int = 30 { didSet { store?.set(longCommand, forKey: "notifications.longCommand") } }
     /// Other apps can't read the keys while a password is typed.
-    var securesPasswords: Bool { didSet { defaults.set(securesPasswords, forKey: "terminal.securesPasswords") } }
+    var securesPasswords: Bool = true { didSet { store?.set(securesPasswords, forKey: "terminal.securesPasswords") } }
     /// Windows, tabs and splits open again where they were.
-    var reopensWindows: Bool { didSet { defaults.set(reopensWindows, forKey: "general.reopensWindows") } }
+    var reopensWindows: Bool = true { didSet { store?.set(reopensWindows, forKey: "general.reopensWindows") } }
     /// With what was on screen in them.
-    var keepsScreens: Bool {
+    var keepsScreens: Bool = false {
         didSet {
-            defaults.set(keepsScreens, forKey: "general.keepsScreens")
-            if !keepsScreens { SavedScreens.clear() }
+            store?.set(keepsScreens, forKey: "general.keepsScreens")
+            if !keepsScreens, oldValue { SavedScreens.clear() }
         }
     }
-    var asksBeforeClosing: Bool { didSet { defaults.set(asksBeforeClosing, forKey: "general.asksBeforeClosing") } }
+    var asksBeforeClosing: Bool = true { didSet { store?.set(asksBeforeClosing, forKey: "general.asksBeforeClosing") } }
 
-    var direction: TextDirection { didSet { defaults.set(direction.rawValue, forKey: "arabic.direction") } }
-    var arabicStart: ArabicStart { didSet { defaults.set(arabicStart.rawValue, forKey: "arabic.start") } }
-    var arabicFamily: String { didSet { defaults.set(arabicFamily, forKey: "arabic.fontFamily") } }
-    var arabicStyle: String { didSet { defaults.set(arabicStyle, forKey: "arabic.fontStyle") } }
-    var arabicScale: Double { didSet { defaults.set(arabicScale, forKey: "arabic.scale") } }
-    var arrowsFollowScreen: Bool { didSet { defaults.set(arrowsFollowScreen, forKey: "arabic.arrowsFollowScreen") } }
+    var direction: TextDirection = .automatic { didSet { store?.set(direction.rawValue, forKey: "arabic.direction") } }
+    var arabicStart: ArabicStart = .right { didSet { store?.set(arabicStart.rawValue, forKey: "arabic.start") } }
+    var arabicFamily: String = "" { didSet { store?.set(arabicFamily, forKey: "arabic.fontFamily") } }
+    var arabicStyle: String = "Regular" { didSet { store?.set(arabicStyle, forKey: "arabic.fontStyle") } }
+    var arabicScale: Double = 1.22 { didSet { store?.set(arabicScale, forKey: "arabic.scale") } }
+    var arrowsFollowScreen: Bool = true { didSet { store?.set(arrowsFollowScreen, forKey: "arabic.arrowsFollowScreen") } }
 
     /// The shortcuts the user changed. An empty one was removed.
-    var shortcuts: [String: String] { didSet { defaults.set(shortcuts, forKey: "shortcuts") } }
+    var shortcuts: [String: String] = [:] { didSet { store?.set(shortcuts, forKey: "shortcuts") } }
 
     static let fontSizes = 9.0...28.0
     static let usualFontSize = 13.0
@@ -144,58 +150,87 @@ final class Settings {
         if theme.isDark { darkTheme = theme.id } else { lightTheme = theme.id }
     }
 
-    private init() {
-        func number(_ key: String, _ fallback: Double) -> Double { AppData.defaults.object(forKey: key) as? Double ?? fallback }
-        func choice<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
-            guard let saved = AppData.defaults.string(forKey: key), let value = T(rawValue: saved) else { return fallback }
-            return value
-        }
+    private init(store: SettingsStore?) {
+        self.store = store
+        guard let store else { return }
+        load()
+        store.onChange = { [weak self] in self?.load() }
+        store.watch()
+    }
+
+    /// Makes the text file, with everything the user has changed.
+    func createFile() { store?.createFile(keys: Self.keys) }
+    /// Before the app goes.
+    func flush() { store?.flush() }
+
+    private static let keys = [
+        "appearance.theme", "themes.light", "themes.dark", "themes.tintsWindow", "themes.own", "appearance.transparency",
+        "appearance.inactiveStrength", "interface.paneStyle", "interface.paneHeaders", "terminal.fontFamily", "terminal.fontStyle",
+        "terminal.fontSize", "terminal.lineHeight", "terminal.hasThickStrokes", "terminal.isDisplayP3", "terminal.usesOnlyThemeColors",
+        "terminal.mixesAllColors", "terminal.boldIsBright", "terminal.cursor", "terminal.cursorBlink", "terminal.cursorThickness",
+        "terminal.cursorIsRounded", "terminal.cursorIsForced", "terminal.optionKey", "terminal.remembersKeyboard", "terminal.keepsTextReadable",
+        "terminal.scrollback", "terminal.splitFolder", "notifications.marksTabs", "notifications.shows", "notifications.badgesDock",
+        "notifications.playsSounds", "notifications.soundsBell", "notifications.longCommand", "terminal.securesPasswords", "general.reopensWindows",
+        "general.keepsScreens", "general.asksBeforeClosing", "arabic.direction", "arabic.start", "arabic.fontFamily", "arabic.fontStyle",
+        "arabic.scale", "arabic.arrowsFollowScreen", "shortcuts",
+    ]
+
+    /// Reads all of it, at the start and after the file changed.
+    private func load() {
+        guard let store else { return }
+        store.isLoading = true
+        defer { store.isLoading = false }
+        (hasFile, fileProblem) = (store.hasFile, store.problem)
+        let usual = Self.usual
+        func number(_ key: String, _ fallback: Double) -> Double { store.object(key) as? Double ?? fallback }
+        func whole(_ key: String, _ fallback: Int) -> Int { store.object(key) as? Int ?? fallback }
+        func choice<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String { (store.object(key) as? String).flatMap { T(rawValue: $0) } ?? fallback }
         func within(_ range: ClosedRange<Double>, _ value: Double) -> Double { min(max(value, range.lowerBound), range.upperBound) }
-        func text(_ key: String, _ fallback: String) -> String { AppData.defaults.string(forKey: key) ?? fallback }
-        func flag(_ key: String, _ fallback: Bool) -> Bool { AppData.defaults.object(forKey: key) as? Bool ?? fallback }
-        appearance = choice("appearance.theme", .system)
-        lightTheme = text("themes.light", TerminalTheme.standardLight.id)
-        darkTheme = text("themes.dark", TerminalTheme.standardDark.id)
-        tintsWindow = flag("themes.tintsWindow", true)
-        ownThemes = AppData.defaults.data(forKey: "themes.own").flatMap { try? JSONDecoder().decode([TerminalTheme].self, from: $0) } ?? []
-        transparency = number("appearance.transparency", 0.5)
-        inactiveStrength = number("appearance.inactiveStrength", 0.82)
-        paneStyle = choice("interface.paneStyle", .comfortable)
-        paneHeaders = choice("interface.paneHeaders", .always)
-        fontFamily = text("terminal.fontFamily", "")
-        fontStyle = text("terminal.fontStyle", "Regular")
-        fontSize = within(Self.fontSizes, number("terminal.fontSize", Self.usualFontSize))
-        lineHeight = within(Self.lineHeights, number("terminal.lineHeight", 1.6))
-        hasThickStrokes = flag("terminal.hasThickStrokes", false)
-        isDisplayP3 = flag("terminal.isDisplayP3", false)
-        usesOnlyThemeColors = flag("terminal.usesOnlyThemeColors", false)
-        mixesAllColors = flag("terminal.mixesAllColors", false)
-        boldIsBright = flag("terminal.boldIsBright", false)
-        cursor = CursorStyle(shape: choice("terminal.cursor", .block), blink: choice("terminal.cursorBlink", .off),
-                             thickness: within(1...5, number("terminal.cursorThickness", 2)), isRounded: flag("terminal.cursorIsRounded", true),
-                             isForced: flag("terminal.cursorIsForced", false))
-        optionKey = choice("terminal.optionKey", .automatic)
-        remembersKeyboard = flag("terminal.remembersKeyboard", false)
-        keepsTextReadable = flag("terminal.keepsTextReadable", true)
-        scrollback = AppData.defaults.object(forKey: "terminal.scrollback") as? Int ?? 10_000
-        splitFolder = choice("terminal.splitFolder", .same)
-        marksTabs = flag("notifications.marksTabs", true)
-        showsNotifications = flag("notifications.shows", true)
-        badgesDock = flag("notifications.badgesDock", true)
-        playsSounds = flag("notifications.playsSounds", true)
-        soundsBell = flag("notifications.soundsBell", true)
-        longCommand = AppData.defaults.object(forKey: "notifications.longCommand") as? Int ?? 30
-        securesPasswords = flag("terminal.securesPasswords", true)
-        reopensWindows = flag("general.reopensWindows", true)
-        keepsScreens = flag("general.keepsScreens", false)
-        asksBeforeClosing = flag("general.asksBeforeClosing", true)
-        direction = choice("arabic.direction", .automatic)
-        arabicStart = choice("arabic.start", .right)
-        arabicFamily = text("arabic.fontFamily", "")
-        arabicStyle = text("arabic.fontStyle", "Regular")
-        arabicScale = within(Self.arabicScales, number("arabic.scale", 1.22))
-        arrowsFollowScreen = flag("arabic.arrowsFollowScreen", true)
-        shortcuts = AppData.defaults.dictionary(forKey: "shortcuts") as? [String: String] ?? [:]
+        func text(_ key: String, _ fallback: String) -> String { store.object(key) as? String ?? fallback }
+        func flag(_ key: String, _ fallback: Bool) -> Bool { store.object(key) as? Bool ?? fallback }
+        appearance = choice("appearance.theme", usual.appearance)
+        lightTheme = text("themes.light", usual.lightTheme)
+        darkTheme = text("themes.dark", usual.darkTheme)
+        tintsWindow = flag("themes.tintsWindow", usual.tintsWindow)
+        ownThemes = store.decode([TerminalTheme].self, "themes.own") ?? usual.ownThemes
+        transparency = number("appearance.transparency", usual.transparency)
+        inactiveStrength = number("appearance.inactiveStrength", usual.inactiveStrength)
+        paneStyle = choice("interface.paneStyle", usual.paneStyle)
+        paneHeaders = choice("interface.paneHeaders", usual.paneHeaders)
+        fontFamily = text("terminal.fontFamily", usual.fontFamily)
+        fontStyle = text("terminal.fontStyle", usual.fontStyle)
+        fontSize = within(Self.fontSizes, number("terminal.fontSize", usual.fontSize))
+        lineHeight = within(Self.lineHeights, number("terminal.lineHeight", usual.lineHeight))
+        hasThickStrokes = flag("terminal.hasThickStrokes", usual.hasThickStrokes)
+        isDisplayP3 = flag("terminal.isDisplayP3", usual.isDisplayP3)
+        usesOnlyThemeColors = flag("terminal.usesOnlyThemeColors", usual.usesOnlyThemeColors)
+        mixesAllColors = flag("terminal.mixesAllColors", usual.mixesAllColors)
+        boldIsBright = flag("terminal.boldIsBright", usual.boldIsBright)
+        cursor = CursorStyle(shape: choice("terminal.cursor", usual.cursor.shape), blink: choice("terminal.cursorBlink", usual.cursor.blink),
+                             thickness: within(1...5, number("terminal.cursorThickness", usual.cursor.thickness)), isRounded: flag("terminal.cursorIsRounded", usual.cursor.isRounded),
+                             isForced: flag("terminal.cursorIsForced", usual.cursor.isForced))
+        optionKey = choice("terminal.optionKey", usual.optionKey)
+        remembersKeyboard = flag("terminal.remembersKeyboard", usual.remembersKeyboard)
+        keepsTextReadable = flag("terminal.keepsTextReadable", usual.keepsTextReadable)
+        scrollback = whole("terminal.scrollback", usual.scrollback)
+        splitFolder = choice("terminal.splitFolder", usual.splitFolder)
+        marksTabs = flag("notifications.marksTabs", usual.marksTabs)
+        showsNotifications = flag("notifications.shows", usual.showsNotifications)
+        badgesDock = flag("notifications.badgesDock", usual.badgesDock)
+        playsSounds = flag("notifications.playsSounds", usual.playsSounds)
+        soundsBell = flag("notifications.soundsBell", usual.soundsBell)
+        longCommand = whole("notifications.longCommand", usual.longCommand)
+        securesPasswords = flag("terminal.securesPasswords", usual.securesPasswords)
+        reopensWindows = flag("general.reopensWindows", usual.reopensWindows)
+        keepsScreens = flag("general.keepsScreens", usual.keepsScreens)
+        asksBeforeClosing = flag("general.asksBeforeClosing", usual.asksBeforeClosing)
+        direction = choice("arabic.direction", usual.direction)
+        arabicStart = choice("arabic.start", usual.arabicStart)
+        arabicFamily = text("arabic.fontFamily", usual.arabicFamily)
+        arabicStyle = text("arabic.fontStyle", usual.arabicStyle)
+        arabicScale = within(Self.arabicScales, number("arabic.scale", usual.arabicScale))
+        arrowsFollowScreen = flag("arabic.arrowsFollowScreen", usual.arrowsFollowScreen)
+        shortcuts = store.object("shortcuts") as? [String: String] ?? usual.shortcuts
     }
 
     var nsAppearance: NSAppearance? {
