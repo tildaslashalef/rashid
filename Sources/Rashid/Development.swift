@@ -1,0 +1,113 @@
+import AppKit
+import RashidCore
+
+/// Drives a development build from a file, to try it without touching the
+/// keyboard or taking the focus from what is in front.
+///
+///     build/Rashid.app/Contents/MacOS/Rashid --script steps.txt
+///
+/// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
+/// appearance light|dark, size W H, settings PAGE, hover X Y, click X Y,
+/// drag X Y X Y, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// picture), screen, selection, tabs, focus (print what they name), window
+/// (prints the window's number), quit.
+enum Development {
+    private static let script: String? = {
+        guard AppData.isDevelopment, let index = CommandLine.arguments.firstIndex(of: "--script"), CommandLine.arguments.indices.contains(index + 1) else { return nil }
+        return try? String(contentsOfFile: CommandLine.arguments[index + 1], encoding: .utf8)
+    }()
+
+    static var isScripted: Bool { script != nil }
+    /// Draws as if the window were in front.
+    static var actsActive: Bool { isScripted }
+
+    static func run(_ app: AppDelegate) {
+        guard let script else { return }
+        Task {
+            for line in script.split(separator: "\n") {
+                let words = line.split(separator: " ", maxSplits: 1).map(String.init)
+                await step(words[0], words.count > 1 ? words[1] : "", app)
+            }
+        }
+    }
+
+    private static func step(_ name: String, _ value: String, _ app: AppDelegate) async {
+        let window = app.current?.window
+        let numbers = value.split(separator: " ").compactMap { Double($0) }
+        switch name {
+        case "type":
+            // A text field takes keys only in the window in front.
+            if let field = window?.firstResponder as? NSTextView { field.insertText(value, replacementRange: field.selectedRange()); return }
+            for letter in value { press(String(letter), code: 200, [], app); try? await Task.sleep(for: .milliseconds(15)) }
+        case "key":
+            guard let shortcut = Shortcut(value) else { return }
+            let codes = ["left": KeyCode.left, "right": KeyCode.right, "up": KeyCode.up, "down": KeyCode.down, "enter": KeyCode.enter,
+                         "tab": KeyCode.tab, "escape": KeyCode.escape, "backspace": KeyCode.backspace]
+            let code = codes[shortcut.key] ?? (0...127).first { KeyCode.latin($0).map(String.init) == shortcut.key } ?? 200
+            let flags = shortcut.menuKey.1
+            let text = codes[shortcut.key] == nil ? shortcut.key : ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "backspace": "\u{7F}"][shortcut.key] ?? shortcut.menuKey.0
+            press(text, code: code, flags, app)
+        case "action": if let action = Action(rawValue: value) { app.perform(action) }
+        case "paste": app.current?.workspace.active?.view.insert(pasted: value.replacing("\\n", with: "\n"))
+        case "wait": try? await Task.sleep(for: .seconds(numbers.first ?? 1))
+        case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
+        case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
+        case "settings": SettingsWindow.show(SettingsPage(rawValue: value) ?? .general)
+        case "click", "hover":
+            guard numbers.count >= 2, let window else { return }
+            let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
+            let kinds: [NSEvent.EventType] = name == "click" ? [.leftMouseDown, .leftMouseUp] : [.mouseMoved]
+            let content = window.contentView?.superview
+            let terminal = content?.hitTest(point) as? TerminalView
+            for kind in kinds {
+                if let event = NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    // A window that isn't in front keeps clicks to itself.
+                    if let terminal { kind == .leftMouseDown ? terminal.mouseDown(with: event) : kind == .leftMouseUp ? terminal.mouseUp(with: event) : () } else { window.sendEvent(event) }
+                }
+            }
+        case "pause":
+            print("pause", value)
+            fflush(stdout)
+            try? await Task.sleep(for: .seconds(1.2))
+        case "tip":
+            let parts = value.split(separator: " ")
+            guard parts.count == 3, let action = Action(rawValue: String(parts[0])), let x = Double(parts[1]), let y = Double(parts[2]) else { return }
+            app.current?.workspace.tips.show(.init(title: action.title, shortcut: action.shortcut?.label, anchor: CGRect(x: x - 13, y: y - 13, width: 26, height: 26)))
+        case "drag":
+            guard numbers.count == 4, let window else { return }
+            let from = NSPoint(x: numbers[0], y: window.frame.height - numbers[1]), to = NSPoint(x: numbers[2], y: window.frame.height - numbers[3])
+            guard let view = window.contentView?.superview?.hitTest(from) as? TerminalView else { return }
+            func event(_ kind: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                   eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            view.mouseDown(with: event(.leftMouseDown, from))
+            view.mouseDragged(with: event(.leftMouseDragged, to))
+            view.mouseUp(with: event(.leftMouseUp, to))
+        case "selection": print("selection", app.current?.workspace.active?.session.selectedText ?? "none"); fflush(stdout)
+        case "tabs":
+            for tab in app.current?.workspace.tabs ?? [] { print("tab", tab.title, tab.panes.count, tab.zoomedID == nil ? "" : "zoomed") }
+            fflush(stdout)
+        case "focus": print("focus", window?.firstResponder.map { String(describing: type(of: $0)) } ?? "none"); fflush(stdout)
+        case "hit":
+            guard numbers.count == 2, let content = window?.contentView else { return }
+            print("hit", content.superview?.hitTest(NSPoint(x: numbers[0], y: content.frame.height - numbers[1])).map { String(describing: type(of: $0)) } ?? "none")
+            fflush(stdout)
+        case "screen": print(app.current?.workspace.active?.session.allText ?? ""); fflush(stdout)
+        case "window":
+            print("window", (value == "settings" ? SettingsWindow.window : window)?.windowNumber ?? 0)
+            fflush(stdout)
+        case "quit": NSApp.terminate(nil)
+        default: print("unknown step", name)
+        }
+    }
+
+    private static func press(_ text: String, code: UInt16, _ flags: NSEvent.ModifierFlags, _ app: AppDelegate) {
+        guard let window = app.current?.window,
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                           isARepeat: false, keyCode: code) else { return }
+        if let event = app.handle(event) { window.sendEvent(event) }
+    }
+}

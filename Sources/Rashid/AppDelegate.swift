@@ -1,0 +1,170 @@
+import AppKit
+import Observation
+import RashidCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    private(set) var windows: [WorkspaceWindow] = []
+    private var monitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        NSApp.appearance = Settings.shared.nsAppearance
+        NSApp.mainMenu = MainMenu.make()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            return handle(event)
+        }
+        followSettings()
+        newWindow()
+        if Development.isScripted { Development.run(self) } else { NSApp.activate() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { newWindow() }
+        return true
+    }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let running = windows.flatMap(\.workspace.runningPrograms)
+        guard Settings.shared.asksBeforeClosing, !running.isEmpty, !Development.isScripted else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit Rashid?"
+        alert.informativeText = Self.warning(about: running)
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        windows.forEach { $0.workspace.closeEverything() }
+    }
+
+    static func warning(about programs: [String]) -> String {
+        let names = Array(Set(programs)).sorted().formatted(.list(type: .and))
+        return programs.count == 1 ? "\(names) is still running and will end." : "\(names) are still running and will end."
+    }
+
+    /// The window that a menu or a shortcut acts on.
+    var current: WorkspaceWindow? {
+        windows.first { $0.window === NSApp.keyWindow } ?? windows.first { $0.window === NSApp.mainWindow } ?? windows.last
+    }
+
+    func newWindow() {
+        let window = WorkspaceWindow(after: current) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+        guard let window else { return }
+        windows.append(window)
+        window.show()
+    }
+
+    /// Applies each change in Settings to everything open.
+    private func followSettings() {
+        withObservationTracking {
+            let settings = Settings.shared
+            _ = (settings.appearance, settings.fontSize, settings.arabicScale, settings.cursorShape, settings.direction, settings.arrowsFollowScreen, settings.keepsTextReadable, settings.shortcuts)
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                NSApp.appearance = Settings.shared.nsAppearance
+                NSApp.mainMenu = MainMenu.make()
+                guard let self else { return }
+                self.windows.flatMap(\.workspace.allPanes).forEach { $0.apply(Settings.shared) }
+                self.followSettings()
+            }
+        }
+    }
+
+    // MARK: Keys
+
+    /// Shortcuts come before the terminal and the menus, so that they work
+    /// on every keyboard layout. Returns the event when it is not one.
+    func handle(_ event: NSEvent) -> NSEvent? {
+        if ShortcutRecorder.shared.action != nil { ShortcutRecorder.shared.take(event); return nil }
+        guard let window = windows.first(where: { $0.window === event.window }) else { return event }
+        let workspace = window.workspace
+        if workspace.panel.isOpen, workspace.panel.handle(event, in: workspace) { return nil }
+        guard let shortcut = Shortcut(event: event), shortcut.modifiers.contains(.command) else { return event }
+        if shortcut.modifiers == .command, let digit = Int(shortcut.key), (1...9).contains(digit) {
+            workspace.panel.close()
+            workspace.selectTab(at: digit - 1)
+            return nil
+        }
+        guard let action = Action.with(shortcut) else { return event }
+        if event.isARepeat, !action.repeats { return nil }
+        perform(action, in: window)
+        return nil
+    }
+
+    @objc func performMenuAction(_ sender: NSMenuItem) {
+        guard let action = (sender.representedObject as? String).flatMap(Action.init(rawValue:)) else { return }
+        if let key = NSApp.keyWindow, !windows.contains(where: { $0.window === key }), action == .closePane { key.performClose(nil); return }
+        perform(action, in: current)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let action = (item.representedObject as? String).flatMap(Action.init(rawValue:)) else { return true }
+        switch action {
+        case .newWindow, .settings, .biggerText, .smallerText, .actualSize: return true
+        case .undoClose: return current?.workspace.canUndoClose ?? false
+        case .splitRight: return current?.workspace.canSplit(.row) ?? false
+        case .splitDown: return current?.workspace.canSplit(.column) ?? false
+        default: return current != nil
+        }
+    }
+
+    func perform(_ action: Action) { perform(action, in: current) }
+
+    func perform(_ action: Action, in window: WorkspaceWindow?) {
+        let settings = Settings.shared
+        switch action {
+        case .newWindow: newWindow(); return
+        case .settings: SettingsWindow.toggle(); return
+        case .biggerText: settings.fontSize = min(settings.fontSize + 1, Settings.fontSizes.upperBound); return
+        case .smallerText: settings.fontSize = max(settings.fontSize - 1, Settings.fontSizes.lowerBound); return
+        case .actualSize: settings.fontSize = 13; return
+        case .copy: send(#selector(TerminalView.copy(_:)), window); return
+        case .paste: send(#selector(TerminalView.paste(_:)), window); return
+        case .selectAll: send(#selector(NSResponder.selectAll(_:)), window); return
+        default: break
+        }
+        guard let workspace = window?.workspace else { return }
+        if action != .commands { workspace.panel.close() }
+        workspace.tips.hide()
+        let step = 0.03
+        switch action {
+        case .splitRight: workspace.split(.row)
+        case .splitDown: workspace.split(.column)
+        case .zoomPane: workspace.toggleZoom()
+        case .closePane: workspace.close()
+        case .undoClose: workspace.undoClose()
+        case .focusLeft: workspace.focus(dx: -1, dy: 0)
+        case .focusRight: workspace.focus(dx: 1, dy: 0)
+        case .focusUp: workspace.focus(dx: 0, dy: -1)
+        case .focusDown: workspace.focus(dx: 0, dy: 1)
+        case .focusNext: workspace.stepPane(1)
+        case .focusPrevious: workspace.stepPane(-1)
+        case .moveDividerLeft: workspace.moveDivider(.row, by: -step)
+        case .moveDividerRight: workspace.moveDivider(.row, by: step)
+        case .moveDividerUp: workspace.moveDivider(.column, by: -step)
+        case .moveDividerDown: workspace.moveDivider(.column, by: step)
+        case .balanceSplits: workspace.balance()
+        case .newTab: workspace.newTab()
+        case .nextTab: workspace.stepTab(1)
+        case .previousTab: workspace.stepTab(-1)
+        case .clear: workspace.active?.session.press(KeyPress(code: 37, modifiers: .control, plain: 0x6C))
+        case .textDirection:
+            guard let pane = workspace.active else { return }
+            let all = TextDirection.allCases
+            pane.choose(all[(all.firstIndex(of: pane.direction)! + 1) % all.count])
+        case .inspector: workspace.active?.isInspecting.toggle()
+        case .commands: workspace.panel.isOpen ? workspace.panel.close() : workspace.panel.open()
+            if !workspace.panel.isOpen { workspace.focusActive() }
+        case .goToTab, .renameTab, .theme: workspace.panel.open(at: action)
+        default: break
+        }
+    }
+
+    private func send(_ selector: Selector, _ window: WorkspaceWindow?) {
+        (NSApp.keyWindow ?? window?.window)?.firstResponder?.tryToPerform(selector, with: nil)
+    }
+}

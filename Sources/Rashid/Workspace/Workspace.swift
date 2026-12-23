@@ -1,0 +1,271 @@
+import AppKit
+import Observation
+import RashidCore
+
+@Observable
+final class Tab: Identifiable {
+    let id = UUID()
+    /// The name the user gave it.
+    var name: String?
+    var tree: PaneTree
+    var panes: [UUID: Pane]
+    var activeID: UUID
+    var zoomedID: UUID?
+
+    init(_ pane: Pane) {
+        tree = .pane(pane.id)
+        panes = [pane.id: pane]
+        activeID = pane.id
+    }
+
+    var active: Pane { panes[activeID]! }
+
+    var title: String {
+        if let name { return name }
+        let folder = (active.path as NSString).lastPathComponent
+        return folder.isEmpty ? active.title : folder
+    }
+}
+
+/// The tabs and panes of one window, and what can be done with them.
+@Observable
+final class Workspace {
+    private(set) var tabs: [Tab] = []
+    private(set) var selectedID = UUID()
+    /// The size the panes share, for deciding what fits.
+    @ObservationIgnored var space = CGSize(width: 1000, height: 640)
+    @ObservationIgnored weak var window: NSWindow?
+    let panel = CommandPanelModel()
+    let tips = Tips()
+    @ObservationIgnored var theme = Theme.dark { didSet { if theme != oldValue { allPanes.forEach { $0.apply(theme) } } } }
+
+    /// Panes and tabs closed a moment ago. Their programs keep running until
+    /// they can't be brought back any more.
+    private struct Closed {
+        var pane: Pane
+        var tab: Tab
+        var tabIndex: Int
+        /// The tab before the pane was closed; nil when the tab went with it.
+        var tree: PaneTree?
+        var id = UUID()
+    }
+    @ObservationIgnored private var closed: [Closed] = []
+    static let undoTime: TimeInterval = 30
+
+    var selected: Tab? { tabs.first { $0.id == selectedID } }
+    var active: Pane? { selected?.active }
+    var runningPrograms: [String] { allPanes.filter(\.session.isBusy).map(\.session.programName) }
+    var allPanes: [Pane] { tabs.flatMap { $0.panes.values } + closed.map(\.pane) }
+
+    // MARK: Tabs
+
+    @discardableResult
+    func newTab(directory: String? = nil) -> Tab? {
+        guard let pane = makePane(directory: directory ?? startFolder) else { return nil }
+        let tab = Tab(pane)
+        let index = tabs.firstIndex { $0.id == selectedID }.map { $0 + 1 } ?? tabs.count
+        tabs.insert(tab, at: index)
+        select(tab)
+        return tab
+    }
+
+    private var startFolder: String? { Settings.shared.splitFolder == .same ? active?.session.directory : nil }
+
+    private func makePane(directory: String?) -> Pane? {
+        do {
+            let pane = try Pane(directory: directory, theme: theme)
+            pane.workspace = self
+            return pane
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = "The shell could not start."
+            alert.runModal()
+            return nil
+        }
+    }
+
+    func select(_ tab: Tab) {
+        selectedID = tab.id
+        focusActive()
+    }
+
+    func selectTab(at index: Int) { if tabs.indices.contains(index) { select(tabs[index]) } }
+
+    func close(_ tab: Tab) {
+        for pane in tab.panes.values { close(pane) }
+    }
+
+    func stepTab(_ step: Int) {
+        guard let index = tabs.firstIndex(where: { $0.id == selectedID }), !tabs.isEmpty else { return }
+        select(tabs[(index + step + tabs.count) % tabs.count])
+    }
+
+    // MARK: Panes
+
+    /// Puts the keyboard in the active pane, once its view is in the window.
+    func focusActive() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !panel.isOpen, let view = active?.view, let window = view.window else { return }
+            window.makeFirstResponder(view)
+        }
+    }
+
+    func activate(_ pane: Pane) {
+        guard let tab = tabs.first(where: { $0.panes[pane.id] != nil }), tab.activeID != pane.id else { return }
+        tab.activeID = pane.id
+        if tab.zoomedID != nil { tab.zoomedID = pane.id }
+    }
+
+    private func frames(_ tab: Tab) -> [UUID: CGRect] { tab.tree.layout(in: CGRect(origin: .zero, size: space)).panes }
+
+    func canSplit(_ axis: SplitAxis, pane: Pane? = nil) -> Bool {
+        guard let tab = selected, let frame = frames(tab)[pane?.id ?? tab.activeID] else { return false }
+        return axis == .row ? (frame.width - PaneTree.gap) / 2 >= PaneTree.smallest.width : (frame.height - PaneTree.gap) / 2 >= PaneTree.smallest.height
+    }
+
+    func split(_ axis: SplitAxis) {
+        guard let tab = selected, canSplit(axis) else { NSSound.beep(); return }
+        guard let pane = makePane(directory: startFolder) else { return }
+        pane.ownDirection = tab.active.ownDirection
+        tab.zoomedID = nil
+        tab.panes[pane.id] = pane
+        tab.tree = tab.tree.splitting(tab.activeID, axis: axis, with: pane.id)
+        tab.activeID = pane.id
+        focusActive()
+    }
+
+    func toggleZoom() {
+        guard let tab = selected, tab.panes.count > 1 else { return }
+        tab.zoomedID = tab.zoomedID == nil ? tab.activeID : nil
+        focusActive()
+    }
+
+    /// Moves to the pane next to this one on a side: the closest one that
+    /// shares the most of that edge.
+    func focus(dx: CGFloat, dy: CGFloat) {
+        guard let tab = selected else { return }
+        let frames = frames(tab)
+        guard let from = frames[tab.activeID] else { return }
+        func score(_ to: CGRect) -> CGFloat? {
+            let ahead = dx != 0 ? (dx > 0 ? to.minX - from.maxX : from.minX - to.maxX) : (dy > 0 ? to.minY - from.maxY : from.minY - to.maxY)
+            let shared = dx != 0 ? min(from.maxY, to.maxY) - max(from.minY, to.minY) : min(from.maxX, to.maxX) - max(from.minX, to.minX)
+            return ahead > -1 && shared > 0 ? ahead * 10_000 - shared : nil
+        }
+        guard let next = frames.compactMap({ id, frame in id == tab.activeID ? nil : score(frame).map { (id, $0) } }).min(by: { $0.1 < $1.1 }) else { return }
+        focus(next.0, in: tab)
+    }
+
+    func stepPane(_ step: Int) {
+        guard let tab = selected, let index = tab.tree.panes.firstIndex(of: tab.activeID) else { return }
+        let panes = tab.tree.panes
+        focus(panes[(index + step + panes.count) % panes.count], in: tab)
+    }
+
+    private func focus(_ id: UUID, in tab: Tab) {
+        tab.activeID = id
+        if tab.zoomedID != nil { tab.zoomedID = id }
+        focusActive()
+    }
+
+    func moveDivider(_ axis: SplitAxis, by step: Double) {
+        guard let tab = selected, let split = tab.tree.split(around: tab.activeID, axis: axis) else { return }
+        setRatio(split.ratio + step, of: split.id)
+    }
+
+    /// Moves a divider as far as the panes on both sides still fit.
+    func setRatio(_ ratio: Double, of split: UUID) {
+        guard let tab = selected else { return }
+        let tree = tab.tree.settingRatio(ratio, of: split)
+        let fits = tree.layout(in: CGRect(origin: .zero, size: space)).panes.values.allSatisfy { $0.width >= 120 && $0.height >= 72 }
+        if fits { tab.tree = tree }
+    }
+
+    func balance() {
+        guard let tab = selected else { return }
+        tab.tree = tab.tree.balanced()
+    }
+
+    // MARK: Closing
+
+    func close(_ pane: Pane? = nil) {
+        guard let pane = pane ?? active else { return }
+        guard Settings.shared.asksBeforeClosing, pane.session.isBusy, let window else { remove(pane, undo: true); return }
+        let alert = NSAlert()
+        alert.messageText = "Close the pane running \(pane.session.programName)?"
+        alert.informativeText = "The program ends \(Int(Self.undoTime)) seconds after the pane closes, unless you undo it."
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.remove(pane, undo: true) }
+        }
+    }
+
+    func paneDidEnd(_ pane: Pane) {
+        if closed.contains(where: { $0.pane === pane }) { closed.removeAll { $0.pane === pane } } else { remove(pane, undo: false) }
+    }
+
+    private func remove(_ pane: Pane, undo: Bool) {
+        guard let index = tabs.firstIndex(where: { $0.panes[pane.id] != nil }) else { return }
+        let tab = tabs[index]
+        pane.isInspecting = false
+        if undo { remember(Closed(pane: pane, tab: tab, tabIndex: index, tree: tab.panes.count > 1 ? tab.tree : nil)) }
+        if tab.panes.count == 1 {
+            tabs.remove(at: index)
+            if tabs.isEmpty { closed.forEach { $0.pane.session.terminate() }; closed = []; window?.close(); return }
+            if selectedID == tab.id { select(tabs[min(index, tabs.count - 1)]) }
+            return
+        }
+        let order = tab.tree.panes
+        let position = order.firstIndex(of: pane.id) ?? 0
+        tab.tree = tab.tree.removing(pane.id) ?? tab.tree
+        tab.panes[pane.id] = nil
+        tab.zoomedID = nil
+        if tab.activeID == pane.id { tab.activeID = order[position == 0 ? 1 : position - 1] }
+        focusActive()
+    }
+
+    private func remember(_ item: Closed) {
+        closed.append(item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoTime) { [weak self] in
+            guard let self, let index = closed.firstIndex(where: { $0.id == item.id }) else { return }
+            closed.remove(at: index).pane.session.terminate()
+        }
+    }
+
+    var canUndoClose: Bool { !closed.isEmpty }
+
+    func undoClose() {
+        guard let item = closed.popLast() else { NSSound.beep(); return }
+        if let tree = item.tree, tabs.contains(where: { $0 === item.tab }) {
+            item.tab.panes[item.pane.id] = item.pane
+            // Its old place, if the other panes are still the same ones.
+            item.tab.tree = Set(tree.panes) == Set(item.tab.panes.keys) ? tree : item.tab.tree.splitting(item.tab.activeID, axis: .row, with: item.pane.id)
+            item.tab.activeID = item.pane.id
+            item.tab.zoomedID = nil
+            select(item.tab)
+        } else {
+            let tab = Tab(item.pane)
+            tab.name = item.tab.name
+            tabs.insert(tab, at: min(item.tabIndex, tabs.count))
+            select(tab)
+        }
+    }
+
+    func closeEverything() {
+        allPanes.forEach { $0.session.terminate() }
+        closed = []
+    }
+
+    // MARK: Menus
+
+    func contextMenu(for pane: Pane) -> NSMenu {
+        let menu = NSMenu()
+        func add(_ action: Action) { menu.addItem(MainMenu.item(action)) }
+        [.copy, .paste, .selectAll].forEach(add)
+        menu.addItem(.separator())
+        [.splitRight, .splitDown, .zoomPane, .closePane].forEach(add)
+        menu.addItem(.separator())
+        [.textDirection, .inspector].forEach(add)
+        return menu
+    }
+}

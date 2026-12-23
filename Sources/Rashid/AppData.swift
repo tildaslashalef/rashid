@@ -1,0 +1,24 @@
+import Foundation
+
+/// Where Rashid keeps its settings.
+///
+/// An installed Rashid uses its own defaults domain. A development bundle,
+/// which scripts/bundle.sh marks RashidDevelopment in its Info.plist, keeps
+/// them in data/ beside the app (build/data), so running it leaves nothing
+/// in ~/Library.
+enum AppData {
+    static let developmentRoot: URL? = {
+        guard Bundle.main.infoDictionary?["RashidDevelopment"] as? Bool == true else { return nil }
+        return Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "data", directoryHint: .isDirectory)
+    }()
+
+    static var isDevelopment: Bool { developmentRoot != nil }
+
+    static let defaults: UserDefaults = {
+        guard let root = developmentRoot else { return .standard }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return UserDefaults(suiteName: root.appending(path: "dev.nuclis.rashid").path) ?? .standard
+    }()
+
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+}

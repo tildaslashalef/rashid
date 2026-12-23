@@ -20,6 +20,11 @@ let package = Package(
         .target(name: "RashidCore", dependencies: ["GhosttyVt", "CSheenBidi", "CPty"]),
         // The mark, shared by the app and the icon renderer.
         .target(name: "RashidBrand", swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .executableTarget(
+            name: "Rashid",
+            dependencies: ["RashidCore", "RashidBrand"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
         // Draws the app icon and the brand files.
         .executableTarget(name: "RashidRender", dependencies: ["RashidBrand"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         .testTarget(name: "RashidCoreTests", dependencies: ["RashidCore"]),

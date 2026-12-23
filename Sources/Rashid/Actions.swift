@@ -1,0 +1,149 @@
+import AppKit
+import RashidCore
+
+/// A key with Command, written "shift+cmd+d".
+struct Shortcut: Hashable {
+    var modifiers: KeyModifiers
+    var key: String
+
+    init(modifiers: KeyModifiers, key: String) { (self.modifiers, self.key) = (modifiers, key) }
+
+    private static let names: [(KeyModifiers, String, String)] = [(.control, "ctrl", "⌃"), (.option, "alt", "⌥"), (.shift, "shift", "⇧"), (.command, "cmd", "⌘")]
+    private static let labels = ["left": "←", "right": "→", "up": "↑", "down": "↓", "enter": "↩", "space": "Space", "tab": "⇥", "escape": "esc", "backspace": "⌫"]
+
+    init?(_ text: String) {
+        guard let key = text.hasSuffix("+") ? "+" : text.split(separator: "+").last.map(String.init) else { return nil }
+        let parts = text.split(separator: "+").map(String.init)
+        self.key = key
+        modifiers = []
+        for (flag, name, _) in Self.names where parts.dropLast().contains(name) { modifiers.insert(flag) }
+    }
+
+    /// The shortcut a key press is, on any keyboard layout: when the key
+    /// does not type a Latin letter, the one at its place counts.
+    init?(event: NSEvent) {
+        let named: [UInt16: String] = [KeyCode.left: "left", KeyCode.right: "right", KeyCode.up: "up", KeyCode.down: "down", KeyCode.enter: "enter",
+                                       76: "enter", 49: "space", KeyCode.tab: "tab", KeyCode.escape: "escape", KeyCode.backspace: "backspace"]
+        modifiers = KeyModifiers(event.modifierFlags).subtracting(.capsLock)
+        if let name = named[event.keyCode] { key = name; return }
+        let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if typed.count == 1, let letter = typed.first, letter.isASCII, letter.isLetter { key = typed; return }
+        guard let latin = KeyCode.latin(event.keyCode) else { return nil }
+        key = String(latin)
+    }
+
+    var text: String {
+        Self.names.filter { modifiers.contains($0.0) }.map { $0.1 + "+" }.joined() + key
+    }
+
+    /// As menus write it: ⇧⌘D.
+    var label: String {
+        Self.names.filter { modifiers.contains($0.0) }.map(\.2).joined() + (Self.labels[key] ?? key.uppercased())
+    }
+}
+
+extension KeyModifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        self = []
+        if flags.contains(.shift) { insert(.shift) }
+        if flags.contains(.control) { insert(.control) }
+        if flags.contains(.option) { insert(.option) }
+        if flags.contains(.command) { insert(.command) }
+        if flags.contains(.capsLock) { insert(.capsLock) }
+    }
+}
+
+/// Everything Rashid can do. Menus, buttons, tooltips, the command panel and
+/// Settings all read this list.
+enum Action: String, CaseIterable, Identifiable {
+    case splitRight, splitDown, zoomPane, closePane, undoClose
+    case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
+    case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
+    case newTab, nextTab, previousTab, goToTab, renameTab
+    case newWindow
+    case copy, paste, selectAll, clear
+    case biggerText, smallerText, actualSize
+    case textDirection, inspector
+    case theme, settings, commands
+
+    enum Group: String, CaseIterable { case panes = "Panes", tabs = "Tabs", window = "Window", text = "Text", arabic = "Arabic text", app = "App" }
+
+    var id: String { rawValue }
+
+    private var facts: (group: Group, title: String, shortcut: String) {
+        switch self {
+        case .splitRight: (.panes, "Split Right", "cmd+d")
+        case .splitDown: (.panes, "Split Down", "shift+cmd+d")
+        case .zoomPane: (.panes, "Zoom Pane", "shift+cmd+enter")
+        case .closePane: (.panes, "Close Pane", "cmd+w")
+        case .undoClose: (.panes, "Undo Close", "shift+cmd+t")
+        case .focusLeft: (.panes, "Focus Pane Left", "alt+cmd+left")
+        case .focusRight: (.panes, "Focus Pane Right", "alt+cmd+right")
+        case .focusUp: (.panes, "Focus Pane Up", "alt+cmd+up")
+        case .focusDown: (.panes, "Focus Pane Down", "alt+cmd+down")
+        case .focusNext: (.panes, "Focus Next Pane", "cmd+]")
+        case .focusPrevious: (.panes, "Focus Previous Pane", "cmd+[")
+        case .moveDividerLeft: (.panes, "Move Divider Left", "ctrl+cmd+left")
+        case .moveDividerRight: (.panes, "Move Divider Right", "ctrl+cmd+right")
+        case .moveDividerUp: (.panes, "Move Divider Up", "ctrl+cmd+up")
+        case .moveDividerDown: (.panes, "Move Divider Down", "ctrl+cmd+down")
+        case .balanceSplits: (.panes, "Balance Splits", "ctrl+cmd+=")
+        case .newTab: (.tabs, "New Tab", "cmd+t")
+        case .nextTab: (.tabs, "Next Tab", "shift+cmd+]")
+        case .previousTab: (.tabs, "Previous Tab", "shift+cmd+[")
+        case .goToTab: (.tabs, "Go to Tab…", "")
+        case .renameTab: (.tabs, "Rename Tab…", "")
+        case .newWindow: (.window, "New Window", "cmd+n")
+        case .copy: (.text, "Copy", "cmd+c")
+        case .paste: (.text, "Paste", "cmd+v")
+        case .selectAll: (.text, "Select All", "cmd+a")
+        case .clear: (.text, "Clear Screen", "cmd+k")
+        case .biggerText: (.text, "Bigger Text", "cmd+=")
+        case .smallerText: (.text, "Smaller Text", "cmd+-")
+        case .actualSize: (.text, "Default Text Size", "cmd+0")
+        case .textDirection: (.arabic, "Text Direction", "alt+cmd+r")
+        case .inspector: (.arabic, "BiDi Inspector", "alt+cmd+i")
+        case .theme: (.app, "Theme…", "")
+        case .settings: (.app, "Settings", "cmd+,")
+        case .commands: (.app, "Commands", "shift+cmd+p")
+        }
+    }
+
+    var group: Group { facts.group }
+    var title: String { facts.title }
+    var standard: Shortcut? { Shortcut(facts.shortcut) }
+
+    /// Held keys repeat only where one step more is what the user means.
+    var repeats: Bool {
+        switch self {
+        case .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, .moveDividerLeft, .moveDividerRight,
+             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText: true
+        default: false
+        }
+    }
+
+    /// It asks for something more in the command panel.
+    var hasSecondStep: Bool { [.goToTab, .renameTab, .theme, .textDirection].contains(self) }
+
+    var shortcut: Shortcut? {
+        if let changed = Settings.shared.shortcuts[rawValue] { return Shortcut(changed) }
+        return standard
+    }
+
+    var isChanged: Bool { Settings.shared.shortcuts[rawValue] != nil }
+
+    static func with(_ shortcut: Shortcut) -> Action? { allCases.first { $0.shortcut == shortcut } }
+
+    /// Why a shortcut can't be used for this action, or nil when it can.
+    func refusal(of shortcut: Shortcut) -> String? {
+        if !shortcut.modifiers.contains(.command) { return "Shortcuts need ⌘, so that programs get every other key." }
+        if shortcut.modifiers == .command, shortcut.key.count == 1, "123456789".contains(shortcut.key) { return "\(shortcut.label) goes to a tab. Try another." }
+        if ["cmd+q", "cmd+h", "cmd+m", "alt+cmd+h"].contains(shortcut.text) { return "\(shortcut.label) belongs to macOS. Try another." }
+        if let other = Action.with(shortcut), other != self { return "\(shortcut.label) is used by \(other.title). Try another." }
+        return nil
+    }
+
+    func setShortcut(_ shortcut: Shortcut?) {
+        Settings.shared.shortcuts[rawValue] = shortcut == standard ? nil : shortcut?.text ?? ""
+    }
+}
