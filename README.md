@@ -11,12 +11,35 @@ inside it can be in either language, or both on one line.
   text when it is copied.
 - Tables, prompts, line numbers and file names keep their places around it.
 - The left and right arrow keys move the cursor the way they point.
+- Find (⌘F) looks through the scrollback and takes Arabic however it is
+  written: `العربية` finds `العَرَبِيَّةُ` and `العربيه`.
 - Tabs, split panes, a command panel (⇧⌘P), and a shortcut you can change for
-  every action.
+  every action. Windows, tabs and splits open again after quitting.
+- Hold ⌘ to open addresses and files in the text.
+- Seventeen themes for light and dark, and any Ghostty or iTerm theme file.
+- A tab shows when a program in it needs you, failed, is working or is done,
+  and a notification tells you when you are elsewhere.
 
 The terminal itself is [libghostty-vt](https://github.com/ghostty-org/ghostty);
 the text order is the Unicode Bidirectional Algorithm, by
 [SheenBidi](https://github.com/Tehreer/SheenBidi).
+
+## Command marks
+
+Going from command to command (⌘↑, ⌘↓), copying the last output (⇧⌘C) and the
+exit code in "a long command finished" need a shell that marks its commands
+(OSC 133). fish does by itself. For zsh, add this at the end of `~/.zshrc`:
+
+```zsh
+# Tell the terminal where each command starts and ends (OSC 133).
+command-marks-precmd()  { print -Pn '\e]133;D;%?\a\e]133;A\a' }
+command-marks-preexec() { print -n '\e]133;C\a' }
+precmd_functions=(command-marks-precmd $precmd_functions)
+preexec_functions+=(command-marks-preexec)
+PS1+=$'%{\e]133;B\a%}'
+```
+
+Rashid changes nothing in your shell's own files.
 
 ## Building
 

@@ -60,6 +60,21 @@ Arabic: the interface is English, left to right; the content is any mix.
 A bug here gets a test in `Tests/RashidCoreTests` first. The BiDi Inspector
 (⌥⌘I) shows what was decided for a line.
 
+## Around the terminal
+
+- A theme is data (`TerminalTheme`); the window's colors come from it in
+  `Theme`. A new built-in one needs an MIT, Apache or similar licence, the
+  colors its author publishes, an entry in `THIRD_PARTY_NOTICES.md`, and must
+  pass `ThemeTests`: tashkeel is the first thing low contrast loses.
+- `ActivityTracker` decides what a tab's mark shows and what is worth a
+  notification, only from what programs report (`SessionEvent`). Text from a
+  program is made plain before it shows outside its pane.
+- `TextSearch` finds text, folded by `Folding`: use that for any other search
+  too. `Links` finds addresses and paths; `LinkTarget` opens them, and must
+  never let text in a terminal start a program.
+- Use `NSPasteboard.current`, so that a script leaves the user's clipboard
+  alone.
+
 ## Building and running
 
 `make help` lists the targets. SwiftUI's macros need Xcode, not the Command
@@ -93,7 +108,8 @@ quit
 ```
 
 `window` prints the number for `screencapture -x -o -l<number> file.png`; take
-the picture at a `pause`. All the steps are listed in `Development.swift`. The
+the picture at a `pause`. All the steps are listed in `Development.swift`. A
+script starts with one new window; `--restore` opens and saves them as usual. The
 script runs the user's real shell: use a scratch folder.
 
 A script can't check what needs the window in front: real clicks on buttons,

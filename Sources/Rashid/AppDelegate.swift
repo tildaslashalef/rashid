@@ -222,7 +222,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .previousTab: workspace.stepTab(-1)
         case .moveTabLeft: workspace.moveTab(by: -1)
         case .moveTabRight: workspace.moveTab(by: 1)
-        case .find: workspace.active?.finder.open()
+        case .find:
+            // What is typed before the field is there must not reach a shell.
+            window?.window.makeFirstResponder(nil)
+            workspace.active?.finder.open()
         case .findNext: workspace.active?.finder.step(1)
         case .findPrevious: workspace.active?.finder.step(-1)
         case .previousPrompt: workspace.active?.session.scroll(to: .previousPrompt)
@@ -237,7 +240,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let all = TextDirection.allCases
             pane.choose(all[(all.firstIndex(of: pane.direction)! + 1) % all.count])
         case .inspector: workspace.active?.isInspecting.toggle()
-        case .commands: workspace.panel.isOpen ? workspace.panel.close() : workspace.panel.open()
+        case .commands:
+            window?.window.makeFirstResponder(nil)
+            workspace.panel.isOpen ? workspace.panel.close() : workspace.panel.open()
             if !workspace.panel.isOpen { workspace.focusActive() }
         case .goToTab, .renameTab, .theme: workspace.panel.open(at: action)
         default: break
