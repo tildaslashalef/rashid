@@ -7,6 +7,8 @@ struct GeneralPage: View {
     @Bindable private var settings = Settings.shared
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
+    @State private var hasCommand = ShellCommand.isInstalled
+    @State private var commandProblem: String?
 
     var body: some View {
         Form {
@@ -42,6 +44,13 @@ struct GeneralPage: View {
             Section("New tabs and splits") {
                 Picker("New tabs and splits open in", selection: $settings.splitFolder) { ForEach(SplitFolder.allCases, id: \.self) { Text($0.title) } }
             }
+            Section("In the shell") {
+                Toggle(isOn: Binding(get: { hasCommand }, set: setCommand)) {
+                    Text("The rashid command")
+                    Text(commandProblem ?? "\(ShellCommand.place) opens folders here from any terminal: rashid ~/project")
+                }
+                .disabled(AppData.isDevelopment)
+            }
             Section("Your settings") {
                 LabeledContent {
                     if settings.hasFile {
@@ -58,6 +67,14 @@ struct GeneralPage: View {
                 }
             }
         }
+    }
+
+    private func setCommand(_ on: Bool) {
+        do {
+            if on { try ShellCommand.install() } else { try ShellCommand.remove() }
+            commandProblem = nil
+        } catch { commandProblem = error.localizedDescription }
+        hasCommand = ShellCommand.isInstalled
     }
 
     private var path: String { (SettingsStore.file.path as NSString).abbreviatingWithTildeInPath }

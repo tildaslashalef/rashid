@@ -57,9 +57,10 @@ iconutil --convert icns --output "$icon/Rashid.icns" "$icon/Rashid.iconset"
 
 app="build/Rashid.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bin"
 cp "$bin/Rashid" "$app/Contents/MacOS/Rashid"
 cp "$icon/Rashid.icns" "$app/Contents/Resources/Rashid.icns"
+cp Support/rashid "$app/Contents/Resources/bin/rashid"
 cp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" Support/Info.plist > "$app/Contents/Info.plist"
 if [[ "$release" == false ]]; then

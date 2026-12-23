@@ -114,6 +114,11 @@ enum Development {
             print("link", app.current?.workspace.active?.link ?? "none")
             fflush(stdout)
         case "open": app.application(NSApp, open: [URL(filePath: value)])
+        case "openLink":
+            // What the question says.
+            guard let link = URL(string: value).flatMap({ FolderLink($0) }) else { print("link refused"); fflush(stdout); return }
+            let alert = app.question(about: link)
+            print("question", alert.messageText, alert.informativeText, alert.buttons.map(\.title)); fflush(stdout)
         case "clipboard":
             print("clipboard", NSPasteboard.current.string(forType: .string) ?? "")
             if let html = NSPasteboard.current.string(forType: .html) { print("html", html) }

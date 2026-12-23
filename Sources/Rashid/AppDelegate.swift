@@ -65,12 +65,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func saveWindows() { if Settings.shared.reopensWindows { SavedWindow.save(windows.filter { !$0.isQuick }.map(\.workspace.saved)) } }
 
     /// Folders dropped on the icon or opened with Rashid. A file opens the
-    /// folder it is in.
+    /// folder it is in. A rashid:// link asks first.
     func application(_ application: NSApplication, open urls: [URL]) {
+        if let link = urls.lazy.compactMap({ FolderLink($0) }).first { DispatchQueue.main.async { self.ask(about: link) } }
         for url in urls where url.isFileURL {
             let folder = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
             if waitingFolders != nil { waitingFolders?.append(folder.path) } else { open(folder: folder.path) }
         }
+    }
+
+    /// A link can come from any page, and a shell can do things just by
+    /// starting in a folder. So the user sees which one, and Return says no.
+    private func ask(about link: FolderLink) {
+        guard NSApp.modalWindow == nil else { return }
+        let alert = question(about: link)
+        NSApp.activate()
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: link.path, isDirectory: &isFolder), isFolder.boolValue else {
+            let alert = NSAlert()
+            alert.messageText = "There is no such folder"
+            alert.informativeText = link.path
+            alert.runModal()
+            return
+        }
+        open(folder: link.path)
+    }
+
+    func question(about link: FolderLink) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = "Open this folder in Rashid?"
+        // Kept left to right, whatever the folders are called.
+        alert.informativeText = "\u{2066}\(link.path)\u{2069}\n\nA link asked for it. Open it only if you know the folder."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Open")
+        return alert
     }
 
     private func open(folder: String) {
