@@ -343,6 +343,18 @@ final class Workspace {
         closed = []
     }
 
+    /// Asks where, and writes a text file.
+    func save(_ text: String, from window: NSWindow?) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Output.txt"
+        panel.allowedContentTypes = [.plainText]
+        guard let window else { return }
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let file = panel.url else { return }
+            do { try Data((text + "\n").utf8).write(to: file, options: .atomic) } catch { NSAlert(error: error).beginSheetModal(for: window) }
+        }
+    }
+
     // MARK: Menus
 
     func contextMenu(for pane: Pane, command: Command? = nil) -> NSMenu {
@@ -353,6 +365,9 @@ final class Workspace {
             if let summary = command.summary { menu.items[0].subtitle = summary }
             menu.add("Copy Command") { NSPasteboard.copy(command.text) }
             menu.add("Copy Its Output", isEnabled: !command.isRunning) { if let text = session.output(of: command) { NSPasteboard.copy(text) } }
+            menu.add("Save Its Output…", isEnabled: !command.isRunning) { [weak self, weak view = pane.view] in
+                if let text = session.output(of: command) { self?.save(text, from: view?.window) }
+            }
             menu.add("Run It Again", isEnabled: !session.isBusy) { if !session.run(command.text) { NSSound.beep() } }
             menu.addItem(.separator())
         }

@@ -10,6 +10,8 @@ extension TerminalView {
         let plain = event.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
         var key = KeyPress(code: event.keyCode, modifiers: modifiers, isRepeat: event.isARepeat, plain: plain)
 
+        if keySelection != nil { select(with: key); return }
+        if !modifiers.contains(.command) { block = nil }
         if modifiers.contains(.command) { typedKeys.clear(); pressCommand(key); return }
         if marked.length == 0, move(key) { typedKeys.clear(); return }
         if modifiers.contains(.control), marked.length == 0 { typedKeys.clear(); session.press(key); return }

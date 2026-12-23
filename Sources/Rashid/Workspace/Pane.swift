@@ -9,6 +9,9 @@ final class Pane: Identifiable {
     let finder = Finder()
     /// Where the link under the pointer leads.
     private(set) var link: String?
+    /// Selecting with the keys: still on the way to the text, or on it.
+    enum Selecting { case moving, holding }
+    private(set) var selecting: Selecting?
     @ObservationIgnored let session: TerminalSession
     @ObservationIgnored let view: TerminalView
     @ObservationIgnored weak var workspace: Workspace?
@@ -172,6 +175,8 @@ extension Pane: TerminalViewDelegate {
     func terminalView(_ view: TerminalView, didPickRow row: Int) { inspectedRow = row }
 
     func terminalView(_ view: TerminalView, isOver link: LinkTarget?) { if self.link != link?.label { self.link = link?.label } }
+
+    func terminalViewDidChangeSelecting(_ view: TerminalView) { selecting = view.keySelection.map { $0.anchor == nil ? .moving : .holding } }
 
     func terminalViewNeedsMenu(_ view: TerminalView) -> NSMenu? { workspace?.contextMenu(for: self, command: view.clickedCommand) }
 }

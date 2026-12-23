@@ -191,13 +191,23 @@ extension TerminalSession {
         }
     }
 
-    func text(_ selection: GhosttySelection?, joinsRows: Bool = true) -> String? {
+    /// The selected text with its colours, as HTML.
+    public func selectedHTML(foreground: RGB, background: RGB) -> String? {
+        let raw: String? = lock.withLock {
+            var selection = GhosttySelection()
+            guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS else { return nil }
+            return text(selection, as: GHOSTTY_FORMATTER_FORMAT_HTML)
+        }
+        return raw.map { ColoredText.html($0, foreground: foreground, background: background) }
+    }
+
+    func text(_ selection: GhosttySelection?, joinsRows: Bool = true, as format: GhosttyFormatterFormat = GHOSTTY_FORMATTER_FORMAT_PLAIN) -> String? {
         var formatter: GhosttyFormatter?
         guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else { return nil }
         defer { ghostty_formatter_free(formatter) }
-        var plain = GHOSTTY_FORMATTER_FORMAT_PLAIN
+        var format = format
         var yes = true
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &plain)
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &format)
         var unwraps = joinsRows
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &unwraps)
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &yes)

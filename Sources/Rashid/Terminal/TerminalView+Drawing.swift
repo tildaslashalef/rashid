@@ -32,6 +32,7 @@ extension TerminalView {
         drawPictures(.belowBackground, in: rows, context)
         for row in rows {
             painter.drawBackground(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, selection: screen.selections[row], in: context)
+            drawBlock(row, context)
         }
         drawPictures(.belowText, in: rows, context)
         for row in rows {
@@ -39,6 +40,7 @@ extension TerminalView {
             if row == screen.cursor?.row { drawCursor(context, origin: Self.inset.left) }
             painter.drawText(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, in: context)
             drawLink(row, context)
+            drawKeySelection(row, context)
         }
         drawPictures(.aboveText, in: rows, context)
         context.restoreGState()

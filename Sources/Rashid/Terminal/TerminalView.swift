@@ -12,6 +12,8 @@ protocol TerminalViewDelegate: AnyObject {
     func terminalView(_ view: TerminalView, didPickRow row: Int)
     /// The pointer is over a link, with Command held; nil when it left.
     func terminalView(_ view: TerminalView, isOver link: LinkTarget?)
+    /// Selecting with the keys began, ended, or took hold of text.
+    func terminalViewDidChangeSelecting(_ view: TerminalView)
 }
 
 /// Draws a session's screen and passes the keyboard and mouse to it.
@@ -63,6 +65,16 @@ final class TerminalView: NSView {
 
     /// The command that the menu is about.
     var clickedCommand: Command?
+
+    // Selecting (TerminalView+Selecting).
+    var block: BlockSelection? { didSet { if (block == nil) != (oldValue == nil) { needsDisplay = true } } }
+    var optionPress: CGPoint?
+    var keySelection: KeySelection? {
+        didSet {
+            needsDisplay = true
+            if (keySelection == nil) != (oldValue == nil) || (keySelection?.anchor == nil) != (oldValue?.anchor == nil) { delegate?.terminalViewDidChangeSelecting(self) }
+        }
+    }
 
     // Typing.
     var typed: String?
@@ -117,6 +129,7 @@ final class TerminalView: NSView {
         guard choice != fonts.choice || abs(1 / scale - fonts.pixel) > 0.001 else { return }
         fonts = Fonts(choice, backingScale: scale)
         painter = RowPainter(fonts: fonts, palette: painter.palette)
+        block = nil
         relayout()
         fitGrid()
     }
@@ -204,6 +217,12 @@ final class TerminalView: NSView {
         orders = newOrders
         shapes = newShapes
         if link != nil, !changed.isEmpty { link = nil }
+        if old.columns != new.columns, old.columns > 0 {
+            // The rows are other ones now.
+            block = nil
+            stopKeySelection()
+        }
+        seeBlock()
         if search != nil { findHighlights() }
         guard same, old.pictures == new.pictures, old.commands == new.commands else { needsDisplay = true; return }
         for row in changed where row >= new.above {

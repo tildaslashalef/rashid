@@ -8,7 +8,7 @@ import RashidCore
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
-/// typed TEXT (as on a US keyboard), drag X Y X Y, hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// typed TEXT (as on a US keyboard), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
@@ -44,10 +44,10 @@ enum Development {
         case "key":
             guard let shortcut = Shortcut(value) else { return }
             let codes = ["left": KeyCode.left, "right": KeyCode.right, "up": KeyCode.up, "down": KeyCode.down, "enter": KeyCode.enter,
-                         "tab": KeyCode.tab, "escape": KeyCode.escape, "backspace": KeyCode.backspace]
+                         "tab": KeyCode.tab, "escape": KeyCode.escape, "backspace": KeyCode.backspace, "space": 49]
             let code = codes[shortcut.key] ?? (0...127).first { KeyCode.latin($0).map(String.init) == shortcut.key } ?? 200
             let flags = shortcut.menuKey.1
-            let text = codes[shortcut.key] == nil ? shortcut.key : ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "backspace": "\u{7F}"][shortcut.key] ?? shortcut.menuKey.0
+            let text = codes[shortcut.key] == nil ? shortcut.key : ["enter": "\r", "tab": "\t", "escape": "\u{1B}", "backspace": "\u{7F}", "space": " "][shortcut.key] ?? shortcut.menuKey.0
             press(text, code: code, flags, app)
         case "action": if let action = Action(rawValue: value) { app.perform(action) }
         case "typed":
@@ -106,7 +106,10 @@ enum Development {
             print("link", app.current?.workspace.active?.link ?? "none")
             fflush(stdout)
         case "open": app.application(NSApp, open: [URL(filePath: value)])
-        case "clipboard": print("clipboard", NSPasteboard.current.string(forType: .string) ?? ""); fflush(stdout)
+        case "clipboard":
+            print("clipboard", NSPasteboard.current.string(forType: .string) ?? "")
+            if let html = NSPasteboard.current.string(forType: .html) { print("html", html) }
+            fflush(stdout)
         case "pause":
             print("pause", value)
             fflush(stdout)
@@ -119,7 +122,7 @@ enum Development {
             guard numbers.count == 4, let window else { return }
             let from = NSPoint(x: numbers[0], y: window.frame.height - numbers[1]), to = NSPoint(x: numbers[2], y: window.frame.height - numbers[3])
             func event(_ kind: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
-                NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                NSEvent.mouseEvent(with: kind, location: point, modifierFlags: value.hasSuffix("option") ? .option : [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                    eventNumber: 0, clickCount: 1, pressure: 1)!
             }
             guard let view = window.contentView?.superview?.hitTest(from) as? TerminalView else {
@@ -133,9 +136,9 @@ enum Development {
                 return
             }
             view.mouseDown(with: event(.leftMouseDown, from))
-            view.mouseDragged(with: event(.leftMouseDragged, to))
+            if from != to { view.mouseDragged(with: event(.leftMouseDragged, to)) }
             view.mouseUp(with: event(.leftMouseUp, to))
-        case "selection": print("selection", app.current?.workspace.active?.session.selectedText ?? "none"); fflush(stdout)
+        case "selection": print("selection", app.current?.workspace.active?.view.selectedText ?? "none"); fflush(stdout)
         case "tabs":
             for tab in app.current?.workspace.tabs ?? [] { print("tab", tab.title, tab.panes.count, tab.zoomedID == nil ? "" : "zoomed") }
             fflush(stdout)

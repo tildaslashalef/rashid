@@ -10,6 +10,7 @@ extension Command {
     }
 
     static func time(_ length: TimeInterval) -> String {
+        if length < 0.1 { return "under 0.1 s" }
         if length < 10 { return length.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en"))) + " s" }
         return Duration.seconds(length.rounded()).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow).locale(Locale(identifier: "en")))
     }
@@ -32,7 +33,7 @@ struct CommandLabel: View {
                 if !hidesText { Text(PlainText.line(command.text, limit: 200)).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.tail) }
                 if command.isRunning {
                     TimelineView(.periodic(from: command.start, by: 1)) { now in length(max(0, now.date.timeIntervalSince(command.start)).rounded(.down)) }
-                } else if let taken = command.length {
+                } else if let taken = command.length, taken >= 1 {
                     length(taken)
                 }
             }

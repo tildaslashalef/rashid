@@ -63,6 +63,9 @@ struct PaneView: View {
                     }
                 }
                 .overlay(alignment: .bottom) {
+                    if let selecting = pane.selecting { SelectingHint(selecting: selecting, isNarrow: size.width < 460).padding(10) }
+                }
+                .overlay(alignment: .bottom) {
                     if pane.isInspecting { InspectorView(pane: pane, maxHeight: size.height * 0.52).padding(6) }
                 }
         }
@@ -119,6 +122,30 @@ struct PaneView: View {
         workspace.activate(pane)
         body()
         workspace.focusActive()
+    }
+}
+
+/// The keys of selecting with the keyboard.
+private struct SelectingHint: View {
+    var selecting: Pane.Selecting
+    var isNarrow: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if selecting == .moving { key("Space", "start here") } else { key("↩", "copy") }
+            if !isNarrow { key("⇧ ←→↑↓", "select") }
+            key("esc", "stop")
+        }
+        .padding(.horizontal, 12).frame(height: 34).floatingGlass(radius: 12).fixedSize()
+        .allowsHitTesting(false)
+    }
+
+    private func key(_ keys: String, _ meaning: String) -> some View {
+        HStack(spacing: 6) {
+            Keycap(keys)
+            Text(meaning).font(.system(size: 12)).foregroundStyle(theme.text)
+        }
     }
 }
 

@@ -196,6 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .smallerText: settings.fontSize = max(settings.fontSize - 1, Settings.fontSizes.lowerBound); return
         case .actualSize: settings.fontSize = Settings.usualFontSize; return
         case .copy: send(#selector(TerminalView.copy(_:)), window); return
+        case .copyWithColors: send(#selector(TerminalView.copyWithColors(_:)), window); return
+        case .selectWithKeys: send(#selector(TerminalView.selectWithKeys(_:)), window); return
         case .paste: send(#selector(TerminalView.paste(_:)), window); return
         case .selectAll: send(#selector(NSResponder.selectAll(_:)), window); return
         case .retypeWord: send(#selector(TerminalView.retypeWord(_:)), window); return
@@ -239,6 +241,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .copyLastOutput:
             guard let output = workspace.active?.session.lastOutput else { NSSound.beep(); return }
             NSPasteboard.copy(output)
+        case .saveLastOutput:
+            guard let output = workspace.active?.session.lastOutput else { NSSound.beep(); return }
+            workspace.save(output, from: window?.window)
         case .lastFailure:
             guard let session = workspace.active?.session, let command = session.lastFailure, session.scroll(to: command) else { NSSound.beep(); return }
         case .runAgain:

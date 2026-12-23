@@ -348,4 +348,14 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the second answer") { harness.lines.contains("again") }
         harness.session.terminate()
     }
+
+    @Test func colorsAreCopiedLineByLine() async throws {
+        let harness = try Harness("/usr/bin/printf", ["%s", "\u{1B}[31mred\u{1B}[0m <b>\r\n\u{1B}[1mمرحبا\r\nيا عالم\u{1B}[0m"])
+        try await harness.wait("the end") { harness.ended }
+        harness.session.selectAll()
+        let html = try #require(harness.session.selectedHTML(foreground: RGB(1, 2, 3), background: RGB(255, 255, 255)))
+        #expect(html.contains("<div dir=\"auto\"><span style=\"color: #") && html.contains(">red</span> &lt;b&gt;</div>"))
+        #expect(html.contains("<div dir=\"auto\"><span style=\"font-weight: bold;\">مرحبا</span></div><div dir=\"auto\"><span style=\"font-weight: bold;\">يا عالم</span></div>"))
+        #expect(html.contains("color: #010203") && !html.contains("var(") && !html.contains("<style"))
+    }
 }

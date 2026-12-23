@@ -61,8 +61,8 @@ enum Action: String, CaseIterable, Identifiable {
     case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
     case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
     case newWindow
-    case copy, paste, selectAll, find, findNext, findPrevious
-    case previousPrompt, nextPrompt, lastFailure, copyLastOutput, runAgain, clear
+    case copy, copyWithColors, paste, selectAll, selectWithKeys, find, findNext, findPrevious
+    case previousPrompt, nextPrompt, lastFailure, copyLastOutput, saveLastOutput, runAgain, clear
     case biggerText, smallerText, actualSize
     case retypeWord, textDirection, inspector
     case theme, settings, commands
@@ -100,8 +100,10 @@ enum Action: String, CaseIterable, Identifiable {
         case .goToActivity: (.tabs, "Go to Activity", "shift+cmd+a")
         case .newWindow: (.window, "New Window", "cmd+n")
         case .copy: (.text, "Copy", "cmd+c")
+        case .copyWithColors: (.text, "Copy with Colors", "alt+cmd+c")
         case .paste: (.text, "Paste", "cmd+v")
         case .selectAll: (.text, "Select All", "cmd+a")
+        case .selectWithKeys: (.text, "Select with the Keyboard", "shift+cmd+x")
         case .find: (.text, "Find", "cmd+f")
         case .findNext: (.text, "Find Next", "cmd+g")
         case .findPrevious: (.text, "Find Previous", "shift+cmd+g")
@@ -110,6 +112,7 @@ enum Action: String, CaseIterable, Identifiable {
         case .lastFailure: (.text, "Go to Last Failed Command", "shift+cmd+e")
         case .runAgain: (.text, "Run Last Command Again", "shift+cmd+r")
         case .copyLastOutput: (.text, "Copy Last Output", "shift+cmd+c")
+        case .saveLastOutput: (.text, "Save Last Output…", "shift+cmd+s")
         case .clear: (.text, "Clear Screen", "cmd+k")
         case .biggerText: (.text, "Bigger Text", "cmd+=")
         case .smallerText: (.text, "Smaller Text", "cmd+-")

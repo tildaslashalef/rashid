@@ -23,7 +23,7 @@ enum MainMenu {
 
         let edit = menu("Edit", in: bar)
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        add([.copy, .copyLastOutput, .paste, .selectAll, nil, .find, .findNext, .findPrevious, nil, .retypeWord, .runAgain, .clear], to: edit)
+        add([.copy, .copyWithColors, .copyLastOutput, .saveLastOutput, .paste, nil, .selectAll, .selectWithKeys, nil, .find, .findNext, .findPrevious, nil, .retypeWord, .runAgain, .clear], to: edit)
 
         let view = menu("View", in: bar)
         add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, .lastFailure, nil, .textDirection, .inspector, nil], to: view)

@@ -28,4 +28,30 @@ public enum CursorMotion {
         if editing.isRightToLeft { return -step }
         return order.isRightToLeft(column) ? 0 : nil
     }
+
+    /// The same for the cursor to go to a cell. Nil when that is not in the
+    /// text the cursor is in. A cell after the text means its end.
+    public static func steps(toRow row: Int, column: Int, on screen: Screen, orders: [RowOrder]) -> Int? {
+        guard let cursor = screen.cursor, screen.rows.indices.contains(cursor.row), orders.indices.contains(cursor.row) else { return nil }
+        let line = screen.line(around: cursor.row)
+        guard line.contains(row) else { return nil }
+        let cells = line.flatMap { screen.rows[$0].cells }
+        let from = (cursor.row - line.lowerBound) * screen.columns + cursor.column
+        var to = (row - line.lowerBound) * screen.columns + column
+        // What the shell marked as typed; else what looks like an input.
+        var first: Int, end: Int
+        if let start = cells.firstIndex(where: { $0.role == .input && !$0.isBlank }) {
+            first = min(start, from)
+            end = (cells.lastIndex { $0.role == .input && !$0.isBlank } ?? start) + 1
+        } else if let editing = orders[cursor.row].editing {
+            let base = (cursor.row - line.lowerBound) * screen.columns
+            (first, end) = (base + editing.columns.lowerBound, base + editing.columns.upperBound)
+            end = (cells[first..<min(end, cells.count)].lastIndex { !$0.isBlank } ?? first - 1) + 1
+        } else { return nil }
+        guard to >= first else { return nil }
+        to = min(to, max(end, from))
+        guard from < cells.count || to < cells.count else { return nil }
+        let count = cells[min(from, to)..<min(cells.count, max(from, to))].count { $0.width != .tail }
+        return to > from ? count : -count
+    }
 }

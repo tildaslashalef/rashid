@@ -5,8 +5,15 @@ extension TerminalView {
     // MARK: Clipboard
 
     @objc func copy(_ sender: Any?) {
-        guard let text = session.selectedText, !text.isEmpty else { return }
+        guard let text = selectedText, !text.isEmpty else { return }
         NSPasteboard.copy(text)
+    }
+
+    /// For mail and documents. Where only text goes, it is the same text.
+    @objc func copyWithColors(_ sender: Any?) {
+        guard let text = selectedText, !text.isEmpty else { return }
+        NSPasteboard.copy(text)
+        if block == nil, let html = session.selectedHTML(foreground: palette.foreground, background: palette.background) { NSPasteboard.current.setString(html, forType: .html) }
     }
 
     @objc func paste(_ sender: Any?) {

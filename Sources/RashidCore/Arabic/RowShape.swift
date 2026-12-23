@@ -352,9 +352,13 @@ public struct RowShape {
 
     /// The parts of the row a range of columns covers: one for each stretch
     /// that is unbroken on screen.
-    public func spans(_ columns: ClosedRange<Int>) -> [ClosedRange<CGFloat>] {
+    public func spans(_ columns: ClosedRange<Int>) -> [ClosedRange<CGFloat>] { spans { columns.contains($0) } }
+
+    func spans(of columns: Set<Int>) -> [ClosedRange<CGFloat>] { spans { columns.contains($0) } }
+
+    private func spans(where isIncluded: (Int) -> Bool) -> [ClosedRange<CGFloat>] {
         var spans: [ClosedRange<CGFloat>] = []
-        for column in order.logical where columns.contains(column) {
+        for column in order.logical where isIncluded(column) {
             let edge = edges[column]
             if let last = spans.last, edge.lowerBound - last.upperBound < 0.5 {
                 spans[spans.count - 1] = min(last.lowerBound, edge.lowerBound)...max(last.upperBound, edge.upperBound)

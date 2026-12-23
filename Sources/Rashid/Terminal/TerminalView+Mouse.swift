@@ -30,6 +30,10 @@ extension TerminalView {
             return
         }
         reportsDrag = false
+        block = nil
+        stopKeySelection()
+        // A block, or a place for the cursor: the drag or the release tells.
+        if event.modifierFlags.contains(.option) { optionPress = convert(event.locationInWindow, from: nil); return }
         let position = session.position(row: at.row, column: at.column)
         granularity = event.clickCount >= 3 ? .line : event.clickCount == 2 ? .word : .cell
         anchor = position
@@ -39,9 +43,15 @@ extension TerminalView {
     override func mouseDragged(with event: NSEvent) {
         if pressedLink != nil { return }
         if reportsDrag { report(.move, .left, event, pressed: true); return }
-        guard let anchor else { return }
+        guard anchor != nil || optionPress != nil else { return }
         let point = convert(event.locationInWindow, from: nil)
         if point.y < 0 { session.scroll(lines: -1) } else if point.y > bounds.height { session.scroll(lines: 1) }
+        if let start = optionPress {
+            if block == nil, hypot(point.x - start.x, point.y - start.y) > 3 { startBlock(at: start) }
+            extendBlock(to: point)
+            return
+        }
+        guard let anchor else { return }
         let at = cell(at: point)
         let position = session.position(row: at.row, column: at.column)
         if position != anchor || granularity != .cell || session.hasSelection { session.select(from: anchor, to: position, by: granularity) }
@@ -51,6 +61,11 @@ extension TerminalView {
         if let pressed = pressedLink {
             pressedLink = nil
             if findLink(at: convert(event.locationInWindow, from: nil))?.target == pressed { pressed.open(from: window) }
+            return
+        }
+        if let press = optionPress {
+            optionPress = nil
+            if block == nil { moveCursor(to: press) }
             return
         }
         if reportsDrag { report(.release, .left, event, pressed: false) }

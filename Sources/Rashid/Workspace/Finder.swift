@@ -24,7 +24,7 @@ final class Finder {
 
     func open() {
         focusRequests += 1
-        if let selected = pane?.session.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines), !selected.isEmpty, selected.count < 200, !selected.contains("\n") {
+        if let selected = pane?.view.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines), !selected.isEmpty, selected.count < 200, !selected.contains("\n") {
             query = selected
         }
         guard !isOpen else { return }
