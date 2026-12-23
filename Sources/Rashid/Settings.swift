@@ -12,6 +12,22 @@ enum SplitFolder: String, CaseIterable {
     var title: String { switch self { case .same: "Same folder"; case .home: "Home folder" } }
 }
 
+/// How much room there is between and around panes.
+enum PaneStyle: String, CaseIterable {
+    case comfortable, compact
+    var title: String { switch self { case .comfortable: "Comfortable"; case .compact: "Compact" } }
+    var gap: CGFloat { self == .compact ? 2 : 6 }
+    /// Between the panes and the window's edge.
+    var margin: CGFloat { self == .compact ? 4 : 6 }
+    var radius: CGFloat { self == .compact ? 11 : 14 }
+    var headerHeight: CGFloat { self == .compact ? 28 : 36 }
+}
+
+enum PaneHeaders: String, CaseIterable {
+    case always, whenSplit
+    var title: String { switch self { case .always: "Always"; case .whenSplit: "Only when split" } }
+}
+
 /// Where a line of Arabic starts in the automatic direction.
 enum ArabicStart: String, CaseIterable {
     case left, right
@@ -27,10 +43,20 @@ final class Settings {
     @ObservationIgnored private let defaults = AppData.defaults
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance.theme") } }
+    /// The theme on a light screen, and on a dark one.
+    var lightTheme: String { didSet { defaults.set(lightTheme, forKey: "themes.light") } }
+    var darkTheme: String { didSet { defaults.set(darkTheme, forKey: "themes.dark") } }
+    /// The window takes its colour from the theme too.
+    var tintsWindow: Bool { didSet { defaults.set(tintsWindow, forKey: "themes.tintsWindow") } }
+    /// The themes the user brought in.
+    var ownThemes: [TerminalTheme] { didSet { defaults.set(try? JSONEncoder().encode(ownThemes), forKey: "themes.own") } }
     /// From 0, tinted, to 1, clear.
     var transparency: Double { didSet { defaults.set(transparency, forKey: "appearance.transparency") } }
     /// How strong the text of the panes not in use is.
     var inactiveStrength: Double { didSet { defaults.set(inactiveStrength, forKey: "appearance.inactiveStrength") } }
+
+    var paneStyle: PaneStyle { didSet { defaults.set(paneStyle.rawValue, forKey: "interface.paneStyle") } }
+    var paneHeaders: PaneHeaders { didSet { defaults.set(paneHeaders.rawValue, forKey: "interface.paneHeaders") } }
 
     /// The system's own when empty.
     var fontFamily: String { didSet { defaults.set(fontFamily, forKey: "terminal.fontFamily") } }
@@ -84,6 +110,18 @@ final class Settings {
         return font
     }
 
+    func themes(isDark: Bool) -> [TerminalTheme] { (TerminalTheme.builtIn + ownThemes).filter { $0.isDark == isDark } }
+
+    func theme(isDark: Bool) -> TerminalTheme {
+        let id = isDark ? darkTheme : lightTheme
+        return themes(isDark: isDark).first { $0.id == id } ?? (isDark ? .standardDark : .standardLight)
+    }
+
+    /// Uses a theme on the screens it is made for.
+    func use(_ theme: TerminalTheme) {
+        if theme.isDark { darkTheme = theme.id } else { lightTheme = theme.id }
+    }
+
     private init() {
         func number(_ key: String, _ fallback: Double) -> Double { AppData.defaults.object(forKey: key) as? Double ?? fallback }
         func choice<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
@@ -94,8 +132,14 @@ final class Settings {
         func text(_ key: String, _ fallback: String) -> String { AppData.defaults.string(forKey: key) ?? fallback }
         func flag(_ key: String, _ fallback: Bool) -> Bool { AppData.defaults.object(forKey: key) as? Bool ?? fallback }
         appearance = choice("appearance.theme", .system)
+        lightTheme = text("themes.light", TerminalTheme.standardLight.id)
+        darkTheme = text("themes.dark", TerminalTheme.standardDark.id)
+        tintsWindow = flag("themes.tintsWindow", true)
+        ownThemes = AppData.defaults.data(forKey: "themes.own").flatMap { try? JSONDecoder().decode([TerminalTheme].self, from: $0) } ?? []
         transparency = number("appearance.transparency", 0.5)
         inactiveStrength = number("appearance.inactiveStrength", 0.82)
+        paneStyle = choice("interface.paneStyle", .comfortable)
+        paneHeaders = choice("interface.paneHeaders", .always)
         fontFamily = text("terminal.fontFamily", "")
         fontStyle = text("terminal.fontStyle", "Regular")
         fontSize = within(Self.fontSizes, number("terminal.fontSize", Self.usualFontSize))
@@ -113,7 +157,7 @@ final class Settings {
         splitFolder = choice("terminal.splitFolder", .same)
         asksBeforeClosing = flag("general.asksBeforeClosing", true)
         direction = choice("arabic.direction", .automatic)
-        arabicStart = choice("arabic.start", .left)
+        arabicStart = choice("arabic.start", .right)
         arabicFamily = text("arabic.fontFamily", "")
         arabicStyle = text("arabic.fontStyle", "Regular")
         arabicScale = within(Self.arabicScales, number("arabic.scale", 1.22))

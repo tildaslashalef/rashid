@@ -72,9 +72,15 @@ final class CommandPanelModel {
             if name.isEmpty { return tab?.name == nil ? [] : [Item(id: "auto", title: "Follow the folder again") { tab?.name = nil }] }
             return [Item(id: "name", title: "Rename to \(name)") { tab?.name = name }]
         case .theme:
-            return Appearance.allCases.map { theme in
-                Item(id: theme.rawValue, title: theme.title, isOn: Settings.shared.appearance == theme) { Settings.shared.appearance = theme }
-            }.filter { matches($0.title) }
+            // The themes for the screen as it is now, then the other screens.
+            let settings = Settings.shared, isDark = workspace.theme.isDark
+            let themes = settings.themes(isDark: isDark).map { theme in
+                Item(id: theme.id, title: theme.name, isOn: settings.theme(isDark: isDark).id == theme.id) { settings.use(theme) }
+            }
+            let screens = Appearance.allCases.map { appearance in
+                Item(id: appearance.rawValue, title: appearance.title, hint: "Appearance", isOn: settings.appearance == appearance) { settings.appearance = appearance }
+            }
+            return (themes + screens).filter { matches($0.title) }
         case .textDirection:
             return TextDirection.allCases.map { direction in
                 Item(id: direction.rawValue, title: direction.title, isOn: workspace.active?.direction == direction) { workspace.active?.choose(direction) }

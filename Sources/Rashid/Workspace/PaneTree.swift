@@ -9,7 +9,7 @@ indirect enum PaneTree: Equatable {
     case pane(UUID)
     case split(id: UUID, axis: SplitAxis, ratio: Double, PaneTree, PaneTree)
 
-    static let gap: CGFloat = 6
+    static var gap: CGFloat { Settings.shared.paneStyle.gap }
     static let smallest = CGSize(width: 190, height: 96)
 
     struct Divider: Identifiable {

@@ -43,6 +43,10 @@ struct CursorStyle: Equatable {
     }
 }
 
+extension CursorShape {
+    var title: String { rawValue.capitalized }
+}
+
 /// What the Option key does.
 enum OptionKey: String, CaseIterable {
     case automatic, alt, characters

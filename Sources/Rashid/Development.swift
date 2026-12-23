@@ -7,7 +7,7 @@ import RashidCore
 ///     build/Rashid.app/Contents/MacOS/Rashid --script steps.txt
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
-/// appearance light|dark, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
+/// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// drag X Y X Y, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
@@ -51,6 +51,7 @@ enum Development {
         case "paste": app.current?.workspace.active?.view.insert(pasted: value.replacing("\\n", with: "\n"))
         case "wait": try? await Task.sleep(for: .seconds(numbers.first ?? 1))
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
+        case "theme": if let theme = (TerminalTheme.builtIn + Settings.shared.ownThemes).first(where: { $0.id == value }) { Settings.shared.use(theme) }
         case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
         case "settings": SettingsWindow.show(SettingsPage(rawValue: value) ?? .general)
         case "scroll":

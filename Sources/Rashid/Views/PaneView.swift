@@ -29,26 +29,29 @@ struct PaneView: View {
     var pane: Pane
     var size: CGSize
 
-    static let radius: CGFloat = 14
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isHovered = false
 
     private var isActive: Bool { tab.activeID == pane.id }
+    /// A direction of its own always shows.
+    private var hasHeader: Bool { Settings.shared.paneHeaders == .always || tab.panes.count > 1 || pane.ownDirection != nil }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let style = Settings.shared.paneStyle
+        let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
         VStack(spacing: 0) {
-            header.frame(height: 36)
+            if hasHeader { header.frame(height: style.headerHeight) }
             TerminalHost(view: pane.view)
+                .padding(.top, hasHeader ? 0 : 6)
                 .opacity(isActive ? 1 : Settings.shared.inactiveStrength)
                 .overlay(alignment: .bottom) {
-                    if pane.isInspecting { InspectorView(pane: pane, maxHeight: size.height * 0.52).padding(PaneTree.gap) }
+                    if pane.isInspecting { InspectorView(pane: pane, maxHeight: size.height * 0.52).padding(6) }
                 }
         }
         .background(reduceTransparency ? theme.solidPane : theme.pane(clear: Settings.shared.transparency), in: shape)
         .clipShape(shape)
-        .overlay(Rim(radius: Self.radius))
+        .overlay(Rim(radius: style.radius))
         .overlay(shape.stroke(theme.edge, lineWidth: 0.5).allowsHitTesting(false))
         .shadow(color: .black.opacity(theme.isDark ? 0.3 : 0.1), radius: 1.5, y: 1)
         .onHover { isHovered = $0 }
@@ -106,7 +109,7 @@ private struct DirectionMenu: View {
     var body: some View {
         let isForced = pane.ownDirection != nil
         Menu {
-            choice(.automatic, "Each line follows its first letter and stays at the left")
+            choice(.automatic, "Each line follows its first letter")
             choice(.rightToLeft, "Lines with Arabic start at the right edge")
             choice(.leftToRight, "For logs and technical output")
             Divider()

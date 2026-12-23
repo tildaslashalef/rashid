@@ -40,10 +40,15 @@ struct InterfacePage: View {
 
     var body: some View {
         Form {
-            Section("Window") {
+            Section("Appearance") {
+                HStack(spacing: 14) { ForEach(Appearance.allCases, id: \.self) { choice($0) } }.padding(.vertical, 8)
                 Slider(value: $settings.transparency, in: 0...1) { Text("Window glass") } minimumValueLabel: { Text("Tinted") } maximumValueLabel: { Text("Clear") }
             }
             Section("Panes") {
+                LabeledContent("Pane spacing") {
+                    HStack(spacing: 10) { ForEach(PaneStyle.allCases, id: \.self) { spacing($0) } }
+                }
+                Picker("Pane headers", selection: $settings.paneHeaders) { ForEach(PaneHeaders.allCases, id: \.self) { Text($0.title) } }
                 LabeledContent("Strength of inactive panes") {
                     Slider(value: $settings.inactiveStrength, in: 0.7...1).labelsHidden().frame(width: 180)
                     Amount(text: "\(Int((settings.inactiveStrength * 100).rounded()))%")
@@ -51,49 +56,72 @@ struct InterfacePage: View {
             }
         }
     }
+
+    private func choice(_ appearance: Appearance) -> some View {
+        PictureChoice(title: appearance.title, isOn: settings.appearance == appearance) { settings.appearance = appearance } picture: {
+            HStack(spacing: 0) {
+                if appearance != .dark { WindowPicture(theme: .chosen(isDark: false)) }
+                if appearance != .light { WindowPicture(theme: .chosen(isDark: true)) }
+            }
+            .padding(.init(top: 12, leading: 12, bottom: 0, trailing: 12))
+            .frame(height: 84)
+            .background(LinearGradient(colors: [OKLCH(0.72, 0.07, 215).color, OKLCH(0.66, 0.09, 50).color], startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+    }
+
+    private func spacing(_ style: PaneStyle) -> some View {
+        let gap: CGFloat = style == .compact ? 1 : 3.5
+        return PictureChoice(title: style.title, isOn: settings.paneStyle == style) { settings.paneStyle = style } picture: {
+            HStack(spacing: gap) {
+                RoundedRectangle(cornerRadius: 3).fill(.background)
+                VStack(spacing: gap) {
+                    RoundedRectangle(cornerRadius: 3).fill(.background)
+                    RoundedRectangle(cornerRadius: 3).fill(.background)
+                }
+            }
+            .padding(max(2, gap))
+            .frame(width: 92, height: 54)
+            .background(.secondary.opacity(0.45))
+        }
+    }
+}
+
+/// A picture to choose by, with its name under it.
+struct PictureChoice<Picture: View>: View {
+    var title: String
+    var isOn: Bool
+    var choose: () -> Void
+    @ViewBuilder var picture: Picture
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(spacing: 7) {
+                picture
+                    .clipShape(.rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5))
+                    .overlay { if isOn { RoundedRectangle(cornerRadius: 12.5).strokeBorder(Color.accentColor, lineWidth: 2.5).padding(-4) } }
+                Text(title).lineLimit(1).fontWeight(isOn ? .semibold : .regular).foregroundStyle(isOn ? .primary : .secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+private struct WindowPicture: View {
+    var theme: Theme
+
+    var body: some View {
+        UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6).fill(theme.solidWindow)
+            .overlay(alignment: .bottom) { UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4).fill(theme.solidPane).padding(.init(top: 9, leading: 3, bottom: 0, trailing: 3)) }
+    }
 }
 
 private struct Amount: View {
     var text: String
     var body: some View { Text(text).monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing) }
-}
-
-struct ThemesPage: View {
-    private let settings = Settings.shared
-
-    var body: some View {
-        Form {
-            Section {
-                HStack(spacing: 14) { ForEach(Appearance.allCases, id: \.self) { choice($0) } }.padding(.vertical, 8)
-            }
-        }
-    }
-
-    private func choice(_ appearance: Appearance) -> some View {
-        let isOn = settings.appearance == appearance
-        return Button { settings.appearance = appearance } label: {
-            VStack(spacing: 7) {
-                HStack(spacing: 0) {
-                    if appearance != .dark { thumbnail(.light) }
-                    if appearance != .light { thumbnail(.dark) }
-                }
-                .padding(.init(top: 12, leading: 12, bottom: 0, trailing: 12))
-                .frame(height: 84)
-                .background(LinearGradient(colors: [OKLCH(0.72, 0.07, 215).color, OKLCH(0.66, 0.09, 50).color], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .clipShape(.rect(cornerRadius: 10))
-                .overlay { if isOn { RoundedRectangle(cornerRadius: 12.5).strokeBorder(Color.accentColor, lineWidth: 2.5).padding(-4) } }
-                Text(appearance.title).fontWeight(isOn ? .semibold : .regular).foregroundStyle(isOn ? .primary : .secondary)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private func thumbnail(_ theme: Theme) -> some View {
-        UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6).fill(theme.solidWindow)
-            .overlay(alignment: .bottom) { UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4).fill(theme.solidPane).padding(.init(top: 9, leading: 3, bottom: 0, trailing: 3)) }
-    }
 }
 
 struct ShortcutsPage: View {

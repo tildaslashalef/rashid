@@ -28,7 +28,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 420, height: 260)
         window.delegate = self
         workspace.window = window
-        workspace.theme = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+        workspace.theme = .chosen(isDark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         guard workspace.newTab(directory: previous.flatMap { Settings.shared.splitFolder == .same ? $0.workspace.active?.session.directory : nil }) != nil else { return nil }
         let content = NSHostingView(rootView: WindowView(workspace: workspace))
         content.sizingOptions = []

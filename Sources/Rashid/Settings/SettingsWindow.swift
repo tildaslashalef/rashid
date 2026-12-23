@@ -1,8 +1,9 @@
 import AppKit
+import RashidCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, interface, themes, terminal, shortcuts
+    case general, interface, themes, terminal, colors, cursor, shortcuts
 
     var id: String { rawValue }
 
@@ -12,49 +13,27 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: "Interface"
         case .themes: "Themes"
         case .terminal: "Terminal"
+        case .colors: "Colors"
+        case .cursor: "Cursor"
         case .shortcuts: "Shortcuts"
         }
     }
 
     static let groups: [[SettingsPage]] = [[.general], [.interface, .themes], [.terminal, .shortcuts]]
 
-    private var colors: (OKLCH, OKLCH) {
-        switch self {
-        case .general: (OKLCH(0.72, 0.01, 240), OKLCH(0.52, 0.012, 240))
-        case .interface: (OKLCH(0.62, 0.10, 250), OKLCH(0.46, 0.11, 255))
-        case .themes: (OKLCH(0.70, 0.13, 330), OKLCH(0.52, 0.15, 310))
-        case .terminal: (OKLCH(0.42, 0.05, 155), OKLCH(0.27, 0.035, 155))
-        case .shortcuts: (OKLCH(0.55, 0.008, 240), OKLCH(0.36, 0.008, 240))
-        }
-    }
-
-    private var symbol: String {
-        switch self {
-        case .general: "gearshape.fill"
-        case .interface: "macwindow"
-        case .themes: "circle.lefthalf.filled"
-        case .terminal: "terminal.fill"
-        case .shortcuts: "command"
-        }
-    }
-
-    var tile: some View {
-        Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.white)
-        .frame(width: 20, height: 20)
-        .background(LinearGradient(colors: [colors.0.color, colors.1.color], startPoint: .top, endPoint: .bottom), in: .rect(cornerRadius: 5.5))
-        .overlay(RoundedRectangle(cornerRadius: 5.5).strokeBorder(.white.opacity(0.28), lineWidth: 0.5))
-    }
+    /// The page that leads to this one, when the sidebar doesn't.
+    var parent: SettingsPage? { self == .colors || self == .cursor ? .terminal : nil }
 
     /// What a search finds on the page, besides its title.
     var settings: [String] {
         switch self {
         case .general: ["Open Rashid at login", "Ask before closing a running program", "New tabs and splits open in"]
-        case .interface: ["Window glass", "Strength of inactive panes"]
-        case .themes: ["Match System", "Light", "Dark"]
+        case .interface: ["Match System", "Light", "Dark", "Window glass", "Pane spacing", "Pane headers", "Strength of inactive panes"]
+        case .themes: ["Tint the window with the theme", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
         case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",
-                          "Left and Right follow the screen", "Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Bold text uses bright colors",
-                          "Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape", "Option key", "Lines kept above the screen"]
+                          "Left and Right follow the screen", "Option key", "Lines kept above the screen"]
+        case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Bold text uses bright colors"]
+        case .cursor: ["Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape"]
         case .shortcuts: Action.allCases.map(\.title)
         }
     }
@@ -112,7 +91,7 @@ private struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding(get: { navigation.page }, set: { if let page = $0 { navigation.visit(page) } })) {
+            List(selection: Binding(get: { navigation.page.parent ?? navigation.page }, set: { if let page = $0 { navigation.visit(page) } })) {
                 if query.isEmpty {
                     ForEach(SettingsPage.groups, id: \.self) { group in Section { ForEach(group) { row($0) } } }
                 } else {
@@ -148,6 +127,8 @@ private struct SettingsView: View {
         case .interface: InterfacePage()
         case .themes: ThemesPage()
         case .terminal: TerminalPage()
+        case .colors: ColorsPage()
+        case .cursor: CursorPage()
         case .shortcuts: ShortcutsPage()
         }
     }
@@ -163,7 +144,30 @@ private struct SettingsView: View {
                 Text(page.title)
                 if let first = found.first(where: { $0 != page.title }) { Text(first).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
-        } icon: { page.tile }
+        } icon: { SettingsIcon(page: page.parent ?? page) }
         .tag(page)
+    }
+}
+
+/// A row that opens another page.
+struct PageRow: View {
+    var page: SettingsPage
+    var caption: String
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { SettingsWindow.navigation.visit(page) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.title)
+                    Text(caption).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(isHovered ? .secondary : .tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }

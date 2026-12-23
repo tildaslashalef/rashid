@@ -9,8 +9,10 @@ struct TerminalPage: View {
         Form {
             typography
             arabic
-            colors
-            cursor
+            Section {
+                PageRow(page: .cursor, caption: "\(settings.cursor.shape.title), \(settings.cursor.blink == .off ? "steady" : "blinking")")
+                PageRow(page: .colors, caption: "Contrast, Display P3 and bold text")
+            }
             Section("Keyboard") {
                 Picker(selection: $settings.optionKey) { ForEach(OptionKey.allCases, id: \.self) { Text($0.title) } } label: {
                     Text("Option key")
@@ -75,49 +77,57 @@ struct TerminalPage: View {
             }
         }
     }
+}
 
-    // MARK: Colours
+struct ColorsPage: View {
+    @Bindable private var settings = Settings.shared
 
-    private var colors: some View {
-        Section("Colors") {
-            Toggle(isOn: $settings.keepsTextReadable) {
-                Text("Improve text contrast")
-                Text("Darkens or lightens text that is too close to its background")
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $settings.keepsTextReadable) {
+                    Text("Improve text contrast")
+                    Text("Darkens or lightens text that is too close to its background")
+                }
+                Toggle("Use Display P3 colors", isOn: $settings.isDisplayP3)
+                Toggle(isOn: $settings.usesOnlyThemeColors) {
+                    Text("Use only the theme's colors")
+                    Text("Text in any other color takes the nearest one")
+                }
+                Toggle("Bold text uses bright colors", isOn: $settings.boldIsBright)
             }
-            Toggle("Use Display P3 colors", isOn: $settings.isDisplayP3)
-            Toggle(isOn: $settings.usesOnlyThemeColors) {
-                Text("Use only the theme's colors")
-                Text("Text in any other color takes the nearest one")
-            }
-            Toggle("Bold text uses bright colors", isOn: $settings.boldIsBright)
         }
     }
+}
 
-    // MARK: Cursor
+struct CursorPage: View {
+    @Bindable private var settings = Settings.shared
 
-    private var cursor: some View {
-        Section("Cursor") {
-            Sample(rows: Sample.cursor, cursorRow: 0)
-            Picker(selection: $settings.cursor.shape) {
-                Label("Block", systemImage: "rectangle.portrait.fill").tag(CursorShape.block)
-                Label("Bar", systemImage: "character.cursor.ibeam").tag(CursorShape.bar)
-                Label("Underline", systemImage: "underline").tag(CursorShape.underline)
-            } label: {
-                Text("Cursor shape")
-                Text("A bar sits on the right side of Arabic letters")
-            }
-            .pickerStyle(.segmented)
-            .labelStyle(.titleAndIcon)
-            Picker("Blink speed", selection: $settings.cursor.blink) { ForEach(CursorStyle.Blink.allCases, id: \.self) { Text($0.title) } }
-            LabeledContent("Thickness") {
-                Slider(value: $settings.cursor.thickness, in: 1...5, step: 1).labelsHidden().frame(width: 160)
-                Text("\(Int(settings.cursor.thickness)) pt").monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing)
-            }
-            .disabled(settings.cursor.shape == .block)
-            Toggle("Rounded corners", isOn: $settings.cursor.isRounded)
-            Toggle(isOn: $settings.cursor.isForced) {
-                Text("Keep this shape")
-                Text("Programs can't change it")
+    var body: some View {
+        Form {
+            Section {
+                Sample(rows: Sample.cursor, cursorRow: 0)
+                Picker(selection: $settings.cursor.shape) {
+                    Label("Block", systemImage: "rectangle.portrait.fill").tag(CursorShape.block)
+                    Label("Bar", systemImage: "character.cursor.ibeam").tag(CursorShape.bar)
+                    Label("Underline", systemImage: "underline").tag(CursorShape.underline)
+                } label: {
+                    Text("Cursor shape")
+                    Text("A bar sits on the right side of Arabic letters")
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.titleAndIcon)
+                Picker("Blink speed", selection: $settings.cursor.blink) { ForEach(CursorStyle.Blink.allCases, id: \.self) { Text($0.title) } }
+                LabeledContent("Thickness") {
+                    Slider(value: $settings.cursor.thickness, in: 1...5, step: 1).labelsHidden().frame(width: 160)
+                    Text("\(Int(settings.cursor.thickness)) pt").monospacedDigit().foregroundStyle(.secondary).frame(width: 46, alignment: .trailing)
+                }
+                .disabled(settings.cursor.shape == .block)
+                Toggle("Rounded corners", isOn: $settings.cursor.isRounded)
+                Toggle(isOn: $settings.cursor.isForced) {
+                    Text("Keep this shape")
+                    Text("Programs can't change it")
+                }
             }
         }
     }
@@ -267,7 +277,7 @@ private struct Sample: View {
 
     var body: some View {
         let settings = Settings.shared
-        let theme: Theme = scheme == .dark ? .dark : .light
+        let theme = Theme.chosen(isDark: scheme == .dark)
         let palette = theme.palette
         let fonts = Fonts(settings.font, backingScale: scale)
         let style = settings.cursor

@@ -37,7 +37,7 @@ final class Workspace {
     @ObservationIgnored weak var window: NSWindow?
     let panel = CommandPanelModel()
     let tips = Tips()
-    @ObservationIgnored var theme = Theme.dark { didSet { if theme != oldValue { allPanes.forEach { $0.apply(theme) } } } }
+    @ObservationIgnored var theme = Theme(.standardDark) { didSet { if theme != oldValue { allPanes.forEach { $0.apply(theme) } } } }
 
     /// Panes and tabs closed a moment ago. Their programs keep running until
     /// they can't be brought back any more.

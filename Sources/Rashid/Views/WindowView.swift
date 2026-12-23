@@ -9,7 +9,7 @@ struct WindowView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let theme: Theme = scheme == .dark ? .dark : .light
+        let theme = Theme.chosen(isDark: scheme == .dark)
         ZStack(alignment: .top) {
             if reduceTransparency {
                 theme.solidWindow
@@ -20,8 +20,8 @@ struct WindowView: View {
             VStack(spacing: 0) {
                 Bar(workspace: workspace).frame(height: WorkspaceWindow.barHeight)
                 PanesView(workspace: workspace)
-                    .padding(.horizontal, PaneTree.gap)
-                    .padding(.bottom, PaneTree.gap)
+                    .padding(.horizontal, Settings.shared.paneStyle.margin)
+                    .padding(.bottom, Settings.shared.paneStyle.margin)
             }
             if workspace.panel.isOpen {
                 Color.clear.contentShape(.rect)
@@ -34,7 +34,7 @@ struct WindowView: View {
         .ignoresSafeArea()
         .environment(\.theme, theme)
         .environment(workspace.tips)
-        .onChange(of: scheme, initial: true) { workspace.theme = theme }
+        .onChange(of: theme, initial: true) { workspace.theme = theme }
     }
 }
 
