@@ -48,6 +48,12 @@ struct PaneView: View {
                 .overlay(alignment: .topTrailing) {
                     if pane.finder.isOpen { FindBar(workspace: workspace, finder: pane.finder).frame(maxWidth: size.width - 16, alignment: .trailing).padding(8) }
                 }
+                .overlay(alignment: .topLeading) {
+                    // The header has it when there is one.
+                    if !hasHeader, let command = pane.command {
+                        CommandLabel(command: command) { act { pane.session.scroll(to: command) } }.floatingGlass(radius: 12).frame(maxWidth: size.width * 0.6, alignment: .leading).padding(6)
+                    }
+                }
                 .overlay(alignment: .bottomLeading) {
                     if let link = pane.link {
                         Text(link).font(.system(size: 12)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
@@ -81,7 +87,9 @@ struct PaneView: View {
                 .lineLimit(1)
                 .layoutPriority(1)
                 .padding(.trailing, 4)
-            if size.width > 380 {
+            if let command = pane.command, size.width > 260 {
+                CommandLabel(command: command, hidesText: pane.title == PlainText.line(command.text)) { act { pane.session.scroll(to: command) } }
+            } else if size.width > 380 {
                 Text(pane.path).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(1).truncationMode(.middle)
             }
             if size.width > 380 || pane.ownDirection != nil { DirectionMenu(pane: pane) }

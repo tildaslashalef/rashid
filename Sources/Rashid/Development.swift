@@ -8,7 +8,7 @@ import RashidCore
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
-/// typed TEXT (as on a US keyboard), drag X Y X Y, hoverTab NUMBER, find TEXT, link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// typed TEXT (as on a US keyboard), drag X Y X Y, hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
@@ -84,6 +84,19 @@ enum Development {
             guard let workspace = app.current?.workspace, let index = numbers.first.map(Int.init), workspace.tabs.indices.contains(index - 1) else { return }
             workspace.hoveredID = workspace.tabs[index - 1].id
         case "find": app.current?.workspace.active?.finder.query = value
+        case "matches":
+            guard let finder = app.current?.workspace.active?.finder else { return }
+            let start = ContinuousClock.now
+            while finder.isLooking { try? await Task.sleep(for: .milliseconds(5)) }
+            print("matches", finder.matches.count, "after", start.duration(to: .now))
+            fflush(stdout)
+        case "menu":
+            // The titles of the menu at a point.
+            guard numbers.count == 2, let window, let view = app.current?.workspace.active?.view,
+                  let event = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: numbers[0], y: window.frame.height - numbers[1]), modifierFlags: [], timestamp: 0,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            print("menu", view.menu(for: event)?.items.map { $0.title + ($0.subtitle.map { " (\($0))" } ?? "") }.joined(separator: " | ") ?? "none")
+            fflush(stdout)
         case "link":
             // As if the pointer were there with Command held.
             guard numbers.count == 2, let window, let view = window.contentView?.superview?.hitTest(NSPoint(x: numbers[0], y: window.frame.height - numbers[1])) as? TerminalView,

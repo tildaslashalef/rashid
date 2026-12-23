@@ -46,6 +46,7 @@ extension TerminalSession {
         let reset: GhosttyTerminalResetFn = { _, userdata in
             let session = TerminalSession.from(userdata)
             session.marks = .none
+            session.forgetCommands()
             session.heldSince = nil
             session.programTitle = ""
             DispatchQueue.main.async { session.delegate?.sessionDidChangeTitle(session) }
@@ -159,7 +160,9 @@ extension TerminalSession {
 
         let prompt: GhosttyTerminalSemanticPromptFn = { _, userdata, event in
             let session = TerminalSession.from(userdata)
-            guard let event = event?.pointee, !session.isMarking else { return }
+            guard let event = event?.pointee else { return }
+            session.followCommand(event)
+            guard !session.isMarking else { return }
             switch event.kind {
             case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START: session.tell(.promptStarted)
             case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START:

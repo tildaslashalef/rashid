@@ -29,6 +29,7 @@ extension TerminalSession {
             var pointer = GHOSTTY_MOUSE_SHAPE_TEXT
             ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &pointer)
             screen.pointer = PointerShape(rawValue: Int(pointer.rawValue)) ?? .text
+            readCommands(offset: Int(bar.offset))
             ghostty_render_state_clean(renderState)
             return screen
         }

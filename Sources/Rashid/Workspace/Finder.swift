@@ -15,6 +15,7 @@ final class Finder {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var isWaiting = false
+    @ObservationIgnored private(set) var isLooking = false
     /// Where the next search goes on: the rows before can't change.
     @ObservationIgnored private var settled = 0
     @ObservationIgnored private var columns = 0
@@ -67,6 +68,7 @@ final class Finder {
             pane?.view.highlight(nil, current: nil)
             return
         }
+        isLooking = true
         task = Task { [weak self] in
             // Another width wraps every line anew.
             let goesOn = !isNew && self?.columns == session.columnCount
@@ -74,6 +76,7 @@ final class Finder {
             let work = Task.detached { session.matches(of: search, from: start) }
             let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let self else { return }
+            isLooking = false
             settled = result.settled
             columns = session.columnCount
             let found = (goesOn ? matches.filter { $0.line < start && $0.row >= result.dropped } : []) + result.matches

@@ -62,7 +62,7 @@ enum Action: String, CaseIterable, Identifiable {
     case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, closeTab, goToActivity
     case newWindow
     case copy, paste, selectAll, find, findNext, findPrevious
-    case previousPrompt, nextPrompt, copyLastOutput, clear
+    case previousPrompt, nextPrompt, lastFailure, copyLastOutput, runAgain, clear
     case biggerText, smallerText, actualSize
     case retypeWord, textDirection, inspector
     case theme, settings, commands
@@ -107,6 +107,8 @@ enum Action: String, CaseIterable, Identifiable {
         case .findPrevious: (.text, "Find Previous", "shift+cmd+g")
         case .previousPrompt: (.text, "Previous Command", "cmd+up")
         case .nextPrompt: (.text, "Next Command", "cmd+down")
+        case .lastFailure: (.text, "Go to Last Failed Command", "shift+cmd+e")
+        case .runAgain: (.text, "Run Last Command Again", "shift+cmd+r")
         case .copyLastOutput: (.text, "Copy Last Output", "shift+cmd+c")
         case .clear: (.text, "Clear Screen", "cmd+k")
         case .biggerText: (.text, "Bigger Text", "cmd+=")

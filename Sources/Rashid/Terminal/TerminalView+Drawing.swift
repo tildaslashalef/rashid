@@ -18,6 +18,13 @@ extension TerminalView {
             context.setFillColor(painter.color(palette.cursor, opacity: 0.14))
             context.fill(rect(ofRow: inspectedRow))
         }
+        // A command that failed, beside the line it was typed in.
+        context.setFillColor(painter.color(palette.ansi.count > 1 ? palette.ansi[1] : palette.foreground))
+        for (row, command) in screen.commands where command.hasFailed && rows.contains(row) {
+            context.addPath(CGPath(roundedRect: rect(ofRow: row).insetBy(dx: 0, dy: 3).divided(atDistance: 3, from: .minXEdge).slice.offsetBy(dx: 5, dy: 0),
+                                   cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
+            context.fillPath()
+        }
         // From the bottom up. Each pass goes over all the rows, because
         // pictures and tall letters reach into others.
         context.saveGState()

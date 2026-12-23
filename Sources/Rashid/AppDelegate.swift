@@ -238,8 +238,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .nextPrompt: workspace.active?.session.scroll(to: .nextPrompt)
         case .copyLastOutput:
             guard let output = workspace.active?.session.lastOutput else { NSSound.beep(); return }
-            NSPasteboard.current.clearContents()
-            NSPasteboard.current.setString(output, forType: .string)
+            NSPasteboard.copy(output)
+        case .lastFailure:
+            guard let session = workspace.active?.session, let command = session.lastFailure, session.scroll(to: command) else { NSSound.beep(); return }
+        case .runAgain:
+            guard let session = workspace.active?.session, let command = session.lastCommand, session.run(command.text) else { NSSound.beep(); return }
         case .clear: workspace.active?.session.press(KeyPress(code: 37, modifiers: .control, plain: 0x6C))
         case .textDirection:
             guard let pane = workspace.active else { return }

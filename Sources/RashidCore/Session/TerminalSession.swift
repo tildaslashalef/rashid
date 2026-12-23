@@ -112,6 +112,12 @@ public final class TerminalSession: @unchecked Sendable {
     /// The shell marks its commands, so their start and end are known.
     let marksCommands = Atomic(false)
 
+    /// The commands that ran, oldest first.
+    var commands: [CommandRecord] = []
+    var commandCount = 0
+    /// Where the input that is being typed begins.
+    var inputStart: GhosttyTrackedGridRef?
+
     /// Rows that fell off the top of the history, for counting the others.
     var dropped = 0
     /// Follows a row of the history whose number is known.
@@ -176,6 +182,7 @@ public final class TerminalSession: @unchecked Sendable {
         ghostty_render_state_row_cells_free(rowCells)
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(renderState)
+        forgetCommands()
         ghostty_tracked_grid_ref_free(ruler)
         ghostty_terminal_free(terminal)
         name.deallocate()

@@ -6,8 +6,7 @@ extension TerminalView {
 
     @objc func copy(_ sender: Any?) {
         guard let text = session.selectedText, !text.isEmpty else { return }
-        NSPasteboard.current.clearContents()
-        NSPasteboard.current.setString(text, forType: .string)
+        NSPasteboard.copy(text)
     }
 
     @objc func paste(_ sender: Any?) {

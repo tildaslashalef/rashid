@@ -121,6 +121,10 @@ public struct Screen: Equatable, Sendable {
     public var pointer = PointerShape.text
     /// In the order to draw them.
     public var pictures: [ScreenPicture] = []
+    /// The commands in view, by the row they were typed in.
+    public var commands: [Int: Command] = [:]
+    /// The command whose output goes on from above the first row in view.
+    public var commandAbove: Command?
     /// When a picture that plays goes on.
     public var nextFrame: Duration?
 

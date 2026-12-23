@@ -68,6 +68,8 @@ extension TerminalView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         window?.makeFirstResponder(self)
+        let at = cell(at: convert(event.locationInWindow, from: nil))
+        clickedCommand = session.command(at: session.position(row: at.row, column: 0).row)
         return delegate?.terminalViewNeedsMenu(self)
     }
 

@@ -312,4 +312,40 @@ final class Harness: TerminalSessionDelegate {
         try await harness.wait("the end") { harness.ended }
         #expect(harness.session.matches(of: TextSearch("last")!).matches.first?.row ?? 0 > 7990)
     }
+
+    /// A shell that marks its commands: what ran, how it ended, its output.
+    @Test func commandsAreKnown() async throws {
+        let mark = "\u{1B}]133;", end = "\u{7}"
+        func command(_ text: String, _ output: String, _ code: Int) -> String {
+            "\(mark)A\(end)$ \(mark)B\(end)\(text)\r\n\(mark)C\(end)\(output)\(mark)D;\(code)\(end)"
+        }
+        let long = (1...20).map { "سطر \($0)\r\n" }.joined()
+        let harness = try Harness("/usr/bin/printf", ["%s", command("ls", "one\r\n", 0) + command("make كل", long, 2) + "\(mark)A\(end)$ \(mark)B\(end)"])
+        try await harness.wait("the end") { harness.ended }
+        let session = harness.session
+        #expect(session.lastCommand?.text == "make كل" && session.lastFailure?.exitCode == 2)
+        #expect(session.lastCommand.flatMap { session.output(of: $0) }?.hasPrefix("سطر 1\nسطر 2") == true)
+        #expect(session.command(at: 0)?.text == "ls" && session.command(at: 1)?.text == "ls" && session.command(at: 5)?.text == "make كل")
+        #expect(session.command(at: 23) == nil)
+        // Its output goes on from above, until it is in view itself.
+        #expect(session.snapshot()?.commandAbove?.text == "make كل")
+        session.scroll(to: try #require(session.lastFailure))
+        let screen = try #require(session.snapshot())
+        #expect(screen.commandAbove?.text == "ls" || screen.commandAbove == nil)
+        #expect(screen.commands[screen.above + 1]?.hasFailed == true)
+    }
+
+    @Test func aCommandOfAPlainShellIsKnownToo() async throws {
+        let harness = try Harness("/bin/sh")
+        try await harness.wait("the prompt") { harness.lines.first?.hasPrefix("$") == true }
+        for letter in "pwd" { harness.session.press(KeyPress(code: 0, text: String(letter), plain: letter.unicodeScalars.first!.value)) }
+        try await harness.wait("the echo") { harness.lines.first == "$ pwd" }
+        harness.session.press(KeyPress(code: KeyCode.enter, plain: 13))
+        try await harness.wait("the answer") { harness.lines.contains("/private/tmp") }
+        let command = try #require(harness.session.lastCommand)
+        #expect(command.text == "pwd" && command.exitCode == nil)
+        #expect(harness.session.run("echo again"))
+        try await harness.wait("the second answer") { harness.lines.contains("again") }
+        harness.session.terminate()
+    }
 }

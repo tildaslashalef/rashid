@@ -28,6 +28,9 @@ final class Pane: Identifiable {
     private var inspectedRow: Int? { didSet { view.inspectedRow = inspectedRow; updateInspection() } }
     @ObservationIgnored private var factsPending = false
 
+    /// The command whose output goes on from above the view.
+    private(set) var command: Command?
+
     /// What its programs say they are doing.
     private(set) var activity: Activity?
     private(set) var percent: Int?
@@ -148,8 +151,7 @@ extension Pane: TerminalSessionDelegate {
     func session(_ session: TerminalSession, didReport event: SessionEvent) { take(event) }
 
     func session(_ session: TerminalSession, didCopy text: String) {
-        NSPasteboard.current.clearContents()
-        NSPasteboard.current.setString(text, forType: .string)
+        NSPasteboard.copy(text)
     }
 
     func sessionDidEnd(_ session: TerminalSession) { workspace?.paneDidEnd(self) }
@@ -164,11 +166,12 @@ extension Pane: TerminalViewDelegate {
         readFacts()
         if inspectedRow != nil { updateInspection() }
         finder.screenChanged()
+        if command != view.screen.commandAbove { command = view.screen.commandAbove }
     }
 
     func terminalView(_ view: TerminalView, didPickRow row: Int) { inspectedRow = row }
 
     func terminalView(_ view: TerminalView, isOver link: LinkTarget?) { if self.link != link?.label { self.link = link?.label } }
 
-    func terminalViewNeedsMenu(_ view: TerminalView) -> NSMenu? { workspace?.contextMenu(for: self) }
+    func terminalViewNeedsMenu(_ view: TerminalView) -> NSMenu? { workspace?.contextMenu(for: self, command: view.clickedCommand) }
 }

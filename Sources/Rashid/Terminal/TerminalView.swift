@@ -61,6 +61,9 @@ final class TerminalView: NSView {
         }
     }
 
+    /// The command that the menu is about.
+    var clickedCommand: Command?
+
     // Typing.
     var typed: String?
     var marked = NSMutableAttributedString()
@@ -202,7 +205,7 @@ final class TerminalView: NSView {
         shapes = newShapes
         if link != nil, !changed.isEmpty { link = nil }
         if search != nil { findHighlights() }
-        guard same, old.pictures == new.pictures else { needsDisplay = true; return }
+        guard same, old.pictures == new.pictures, old.commands == new.commands else { needsDisplay = true; return }
         for row in changed where row >= new.above {
             // Marks reach into the row above.
             setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -fonts.reach))

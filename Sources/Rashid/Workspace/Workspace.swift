@@ -345,8 +345,17 @@ final class Workspace {
 
     // MARK: Menus
 
-    func contextMenu(for pane: Pane) -> NSMenu {
+    func contextMenu(for pane: Pane, command: Command? = nil) -> NSMenu {
         let menu = NSMenu()
+        if let command {
+            let session = pane.session
+            menu.addItem(.sectionHeader(title: PlainText.line(command.text, limit: 48)))
+            if let summary = command.summary { menu.items[0].subtitle = summary }
+            menu.add("Copy Command") { NSPasteboard.copy(command.text) }
+            menu.add("Copy Its Output", isEnabled: !command.isRunning) { if let text = session.output(of: command) { NSPasteboard.copy(text) } }
+            menu.add("Run It Again", isEnabled: !session.isBusy) { if !session.run(command.text) { NSSound.beep() } }
+            menu.addItem(.separator())
+        }
         func add(_ action: Action) { menu.addItem(MainMenu.item(action)) }
         [.copy, .copyLastOutput, .paste, .selectAll, .find].forEach(add)
         menu.addItem(.separator())
