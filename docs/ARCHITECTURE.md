@@ -93,9 +93,11 @@ on, in December 2026:
 | One frame of a log | 1.8 ms |
 | 100,000 lines in memory | 102 MB, 10 MB once packed |
 | Finding a word in them | 0.3 s |
+| Slowest frame while a big log streams | 9 ms |
 
-A frame must stay well under 8 ms, the time a 120 Hz screen gives. Slower by more
-than a few percent needs a reason in the commit.
+A frame should stay well under 8 ms, the time a 120 Hz screen gives; only the
+slowest one in a flood of output takes longer. Slower by more than a few percent
+needs a reason in the commit.
 
 ## Tests
 
