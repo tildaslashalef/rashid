@@ -23,10 +23,10 @@ enum MainMenu {
 
         let edit = menu("Edit", in: bar)
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        add([.copy, .paste, .selectAll, nil, .clear], to: edit)
+        add([.copy, .copyLastOutput, .paste, .selectAll, nil, .find, .findNext, .findPrevious, nil, .clear], to: edit)
 
         let view = menu("View", in: bar)
-        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .textDirection, .inspector, nil], to: view)
+        add([.commands, nil, .biggerText, .smallerText, .actualSize, nil, .previousPrompt, .nextPrompt, nil, .textDirection, .inspector, nil], to: view)
         let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         full.keyEquivalentModifierMask = [.command, .control]
 
@@ -38,7 +38,7 @@ enum MainMenu {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        add([.nextTab, .previousTab, .goToTab, .goToActivity, .renameTab], to: window)
+        add([.nextTab, .previousTab, .goToTab, .goToActivity, nil, .moveTabLeft, .moveTabRight, .renameTab], to: window)
         NSApp.windowsMenu = window
         return bar
     }

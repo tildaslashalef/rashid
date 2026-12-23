@@ -16,7 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         followSettings()
         Notifier.shared.start()
-        newWindow()
+        NSApp.servicesProvider = self
+        openFirstWindows()
+        if Development.savesWindows {
+            // Kept up to date for when the app doesn't get to quit.
+            Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.saveWindows() } }
+        }
         if Development.isScripted { Development.run(self) } else { NSApp.activate() }
     }
 
@@ -38,7 +43,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 
+    // MARK: Opening
+
+    /// Folders that came before the app was ready.
+    private var waitingFolders: [String]? = []
+
+    private func openFirstWindows() {
+        if Settings.shared.reopensWindows, Development.savesWindows {
+            for saved in SavedWindow.load() where !saved.tabs.isEmpty { newWindow(restoring: saved) }
+        }
+        let folders = waitingFolders ?? []
+        waitingFolders = nil
+        if folders.isEmpty, windows.isEmpty { newWindow() } else { folders.forEach(open(folder:)) }
+    }
+
+    private func saveWindows() { if Settings.shared.reopensWindows { SavedWindow.save(windows.map(\.workspace.saved)) } }
+
+    /// Folders dropped on the icon or opened with Rashid. A file opens the
+    /// folder it is in.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.isFileURL {
+            let folder = url.hasDirectoryPath ? url : url.deletingLastPathComponent()
+            if waitingFolders != nil { waitingFolders?.append(folder.path) } else { open(folder: folder.path) }
+        }
+    }
+
+    private func open(folder: String) {
+        if let current {
+            current.workspace.newTab(directory: folder)
+            current.window.makeKeyAndOrderFront(nil)
+        } else {
+            newWindow(directory: folder)
+        }
+        NSApp.activate()
+    }
+
+    /// The Finder's Services menu.
+    @objc func openFolders(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] else { return }
+        application(NSApp, open: urls)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        if Development.savesWindows { saveWindows() }
         windows.forEach { $0.workspace.closeEverything() }
     }
 
@@ -52,8 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         windows.first { $0.window === NSApp.keyWindow } ?? windows.first { $0.window === NSApp.mainWindow } ?? windows.last
     }
 
-    func newWindow() {
-        let window = WorkspaceWindow(after: current) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+    func newWindow(restoring saved: SavedWindow? = nil, directory: String? = nil) {
+        let window = WorkspaceWindow(after: saved == nil ? current : nil, restoring: saved, directory: directory) { [weak self] closed in self?.windows.removeAll { $0 === closed } }
         guard let window else { return }
         windows.append(window)
         window.show()
@@ -173,6 +220,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .newTab: workspace.newTab()
         case .nextTab: workspace.stepTab(1)
         case .previousTab: workspace.stepTab(-1)
+        case .moveTabLeft: workspace.moveTab(by: -1)
+        case .moveTabRight: workspace.moveTab(by: 1)
+        case .find: workspace.active?.finder.open()
+        case .findNext: workspace.active?.finder.step(1)
+        case .findPrevious: workspace.active?.finder.step(-1)
+        case .previousPrompt: workspace.active?.session.scroll(to: .previousPrompt)
+        case .nextPrompt: workspace.active?.session.scroll(to: .nextPrompt)
+        case .copyLastOutput:
+            guard let output = workspace.active?.session.lastOutput else { NSSound.beep(); return }
+            NSPasteboard.current.clearContents()
+            NSPasteboard.current.setString(output, forType: .string)
         case .clear: workspace.active?.session.press(KeyPress(code: 37, modifiers: .control, plain: 0x6C))
         case .textDirection:
             guard let pane = workspace.active else { return }

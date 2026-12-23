@@ -139,8 +139,8 @@ private struct SettingsView: View {
     }
 
     private func matches(_ page: SettingsPage) -> [String] {
-        let query = CommandPanelModel.folded(query)
-        return ([page.title] + page.settings).filter { CommandPanelModel.folded($0).contains(query) }
+        let query = Folding.fold(query)
+        return ([page.title] + page.settings).filter { Folding.fold($0).contains(query) }
     }
 
     private func row(_ page: SettingsPage, found: [String] = []) -> some View {

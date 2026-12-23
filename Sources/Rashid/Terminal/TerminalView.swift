@@ -10,6 +10,8 @@ protocol TerminalViewDelegate: AnyObject {
     func terminalViewDidRefresh(_ view: TerminalView)
     /// A line was clicked while the inspector is open.
     func terminalView(_ view: TerminalView, didPickRow row: Int)
+    /// The pointer is over a link, with Command held; nil when it left.
+    func terminalView(_ view: TerminalView, isOver link: LinkTarget?)
 }
 
 /// Draws a session's screen and passes the keyboard and mouse to it.
@@ -42,6 +44,22 @@ final class TerminalView: NSView {
     var isInspecting = false
     var inspectedRow: Int? { didSet { if inspectedRow != oldValue { needsDisplay = true } } }
 
+    // Finding text.
+    private var search: TextSearch?
+    private var currentMatch: TextSearch.Match?
+    private var highlights: [[(columns: ClosedRange<Int>, isCurrent: Bool)]] = []
+
+    // The link under the pointer.
+    private struct Link { var target: LinkTarget; var cells: [Int: ClosedRange<Int>] }
+    private var link: Link? {
+        didSet {
+            guard link?.target != oldValue?.target || link?.cells != oldValue?.cells else { return }
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
+            delegate?.terminalView(self, isOver: link?.target)
+        }
+    }
+
     // Typing.
     private var typed: String?
     private var marked = NSMutableAttributedString()
@@ -51,6 +69,7 @@ final class TerminalView: NSView {
     private var granularity = TerminalSession.Granularity.cell
     private var scrollRemainder: CGFloat = 0
     private var reportsDrag = false
+    private var pressedLink: LinkTarget?
 
     init(session: TerminalSession, font: FontChoice, direction: TextDirection, palette: Palette) {
         self.session = session
@@ -164,10 +183,113 @@ final class TerminalView: NSView {
         screen = new
         orders = newOrders
         shapes = newShapes
+        if link != nil, !changed.isEmpty { link = nil }
+        if search != nil { findHighlights() }
         guard same else { needsDisplay = true; return }
         for row in changed where row >= new.above {
             // Marks reach into the row above.
             setNeedsDisplay(rect(ofRow: row).insetBy(dx: 0, dy: -fonts.reach))
+        }
+    }
+
+    // MARK: Finding text
+
+    func highlight(_ search: TextSearch?, current: TextSearch.Match?) {
+        guard search != nil || self.search != nil else { return }
+        (self.search, currentMatch) = (search, current)
+        findHighlights()
+    }
+
+    private func findHighlights() {
+        needsDisplay = true
+        guard let search else { highlights = []; return }
+        highlights = Array(repeating: [], count: screen.rows.count)
+        var row = 0
+        while row < screen.rows.count {
+            let line = screen.line(around: row)
+            for (index, parts) in search.columns(in: screen.rows[line]).enumerated() {
+                let isCurrent = currentMatch.map { $0.line == screen.firstRow + line.lowerBound && $0.occurrence == index } ?? false
+                for part in parts { highlights[part.row].append((part.columns, isCurrent)) }
+            }
+            row = line.upperBound + 1
+        }
+    }
+
+    private func drawHighlights(_ row: Int, _ context: CGContext) {
+        guard highlights.indices.contains(row) else { return }
+        let color = palette.ansi.count > 3 ? palette.ansi[3] : palette.cursor
+        for highlight in highlights[row] {
+            for span in shape(row).spans(highlight.columns) {
+                let box = CGRect(x: span.lowerBound, y: rect(ofRow: row).minY, width: span.upperBound - span.lowerBound, height: fonts.cell.height).insetBy(dx: -1, dy: 1)
+                let path = CGPath(roundedRect: box, cornerWidth: min(4, box.width / 2), cornerHeight: 4, transform: nil)
+                context.setFillColor(painter.color(color, opacity: highlight.isCurrent ? 0.5 : 0.22))
+                context.addPath(path)
+                context.fillPath()
+                guard highlight.isCurrent else { continue }
+                context.setStrokeColor(painter.color(color))
+                context.setLineWidth(1.5)
+                context.addPath(path)
+                context.strokePath()
+            }
+        }
+    }
+
+    // MARK: Links
+
+    private func findLink(at point: CGPoint) -> Link? {
+        guard bounds.contains(point) else { return nil }
+        let at = cell(at: point)
+        let row = at.row + screen.above
+        guard screen.rows.indices.contains(row) else { return nil }
+        // Past the end of the text there is nothing.
+        let edge = shape(row).edges[at.column]
+        guard edge.contains(point.x - Self.inset.left) else { return nil }
+        if let address = session.link(at: session.position(row: at.row, column: at.column)) {
+            guard let target = LinkTarget(address: address) else { return nil }
+            var first = at.column, last = at.column
+            while first > 0, session.link(at: session.position(row: at.row, column: first - 1)) == address { first -= 1 }
+            while last + 1 < screen.columns, session.link(at: session.position(row: at.row, column: last + 1)) == address { last += 1 }
+            return Link(target: target, cells: [row: first...last])
+        }
+        let (text, cells) = screen.characters(in: screen.line(around: row))
+        guard let index = cells.firstIndex(where: { $0.row == row && $0.column >= at.column }) else { return nil }
+        func link(_ target: LinkTarget, _ range: ClosedRange<Int>) -> Link {
+            Link(target: target, cells: Dictionary(grouping: cells[range], by: \.row).mapValues { $0.first!.column...$0.last!.column })
+        }
+        if let found = Links.address(in: text, at: index) { return link(.address(found.url), found.range) }
+        if let found = Links.path(in: text, at: index), let target = LinkTarget(path: found.path, folder: session.directory) { return link(target, found.range) }
+        return nil
+    }
+
+    private func updateLink(_ flags: NSEvent.ModifierFlags) {
+        guard flags.intersection(.deviceIndependentFlagsMask).contains(.command), let window else { link = nil; return }
+        link = findLink(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        updateLink(event.modifierFlags)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) { link = findLink(at: convert(event.locationInWindow, from: nil)); return }
+        link = nil
+        if goesToProgram(event) { report(.move, .none, event, pressed: false) }
+    }
+
+    override func mouseExited(with event: NSEvent) { link = nil }
+
+    private func drawLink(_ row: Int, _ context: CGContext) {
+        guard let columns = link?.cells[row] else { return }
+        context.setFillColor(painter.color(palette.foreground))
+        for span in shape(row).spans(columns) {
+            context.fill(CGRect(x: span.lowerBound, y: (rect(ofRow: row).minY + fonts.baseline + fonts.size * 0.2).rounded(), width: span.upperBound - span.lowerBound, height: 1))
         }
     }
 
@@ -240,8 +362,10 @@ final class TerminalView: NSView {
             context.saveGState()
             context.translateBy(x: Self.inset.left, y: 0)
             painter.draw(screen.rows[row], shape: shape(row), top: rect(ofRow: row).minY, selection: screen.selections[row], in: context) {
+                self.drawHighlights(row, context)
                 if row == self.screen.cursor?.row { self.drawCursor(context, origin: Self.inset.left) }
             }
+            drawLink(row, context)
             context.restoreGState()
         }
         drawMarkedText(context)
@@ -433,6 +557,11 @@ final class TerminalView: NSView {
         window?.makeFirstResponder(self)
         let at = cell(at: convert(event.locationInWindow, from: nil))
         if isInspecting { delegate?.terminalView(self, didPickRow: at.row + screen.above); return }
+        if event.modifierFlags.contains(.command), let found = findLink(at: convert(event.locationInWindow, from: nil)) {
+            link = found
+            pressedLink = found.target
+            return
+        }
         if goesToProgram(event) {
             reportsDrag = true
             report(.press, .left, event, pressed: true)
@@ -446,6 +575,7 @@ final class TerminalView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if pressedLink != nil { return }
         if reportsDrag { report(.move, .left, event, pressed: true); return }
         guard let anchor else { return }
         let point = convert(event.locationInWindow, from: nil)
@@ -456,6 +586,11 @@ final class TerminalView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let pressed = pressedLink {
+            pressedLink = nil
+            if findLink(at: convert(event.locationInWindow, from: nil))?.target == pressed { pressed.open(from: window) }
+            return
+        }
         if reportsDrag { report(.release, .left, event, pressed: false) }
         reportsDrag = false
         anchor = nil
@@ -489,7 +624,7 @@ final class TerminalView: NSView {
         }
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: link == nil ? .iBeam : .pointingHand) }
 
     // MARK: Files and text dropped on it
 
@@ -517,12 +652,12 @@ final class TerminalView: NSView {
 
     @objc func copy(_ sender: Any?) {
         guard let text = session.selectedText, !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.current.clearContents()
+        NSPasteboard.current.setString(text, forType: .string)
     }
 
     @objc func paste(_ sender: Any?) {
-        if let text = NSPasteboard.general.string(forType: .string) { insert(pasted: text) }
+        if let text = NSPasteboard.current.string(forType: .string) { insert(pasted: text) }
     }
 
     override func selectAll(_ sender: Any?) { session.selectAll() }

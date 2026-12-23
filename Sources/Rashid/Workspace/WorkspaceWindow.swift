@@ -10,7 +10,7 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
     static let barHeight: CGFloat = 40
 
     /// Nil when no shell could start.
-    init?(after previous: WorkspaceWindow?, onClose: @escaping (WorkspaceWindow) -> Void) {
+    init?(after previous: WorkspaceWindow?, restoring saved: SavedWindow? = nil, directory: String? = nil, onClose: @escaping (WorkspaceWindow) -> Void) {
         self.onClose = onClose
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -29,11 +29,14 @@ final class WorkspaceWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         workspace.window = window
         workspace.theme = .chosen(isDark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-        guard workspace.newTab(directory: previous.flatMap { Settings.shared.splitFolder == .same ? $0.workspace.active?.session.directory : nil }) != nil else { return nil }
+        let folder = directory ?? previous.flatMap { Settings.shared.splitFolder == .same ? $0.workspace.active?.session.directory : nil }
+        guard saved.map(workspace.restore) == true || workspace.newTab(directory: folder) != nil else { return nil }
         let content = NSHostingView(rootView: WindowView(workspace: workspace))
         content.sizingOptions = []
         window.contentView = content
-        if let previous {
+        if let saved, NSScreen.screens.contains(where: { $0.visibleFrame.intersection(saved.frame).width > 100 && $0.visibleFrame.contains(CGPoint(x: saved.frame.midX, y: saved.frame.maxY - 10)) }) {
+            window.setFrame(saved.frame, display: false)
+        } else if let previous {
             window.setFrame(previous.window.frame.offsetBy(dx: 24, dy: -24), display: false)
         } else {
             window.center()

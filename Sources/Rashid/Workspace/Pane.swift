@@ -5,7 +5,10 @@ import RashidCore
 /// One terminal in a window.
 @Observable
 final class Pane: Identifiable {
-    let id = UUID()
+    let id: UUID
+    let finder = Finder()
+    /// Where the link under the pointer leads.
+    private(set) var link: String?
     @ObservationIgnored let session: TerminalSession
     @ObservationIgnored let view: TerminalView
     @ObservationIgnored weak var workspace: Workspace?
@@ -36,7 +39,8 @@ final class Pane: Identifiable {
     /// Gives the pane a direction of its own, unless it is the usual one.
     func choose(_ direction: TextDirection) { ownDirection = direction == Settings.shared.direction ? nil : direction }
 
-    init(directory: String?, theme: Theme) throws {
+    init(id: UUID = UUID(), directory: String?, theme: Theme) throws {
+        self.id = id
         let settings = Settings.shared
         let palette = theme.palette
         session = try TerminalSession(launch: .shell(directory: directory, version: AppData.version), columns: 80, rows: 24,
@@ -44,6 +48,7 @@ final class Pane: Identifiable {
         view = TerminalView(session: session, font: settings.font,
                             direction: settings.direction, palette: palette)
         follow(settings)
+        finder.pane = self
         session.delegate = self
         view.delegate = self
         readFacts()
@@ -141,8 +146,8 @@ extension Pane: TerminalSessionDelegate {
     func session(_ session: TerminalSession, didReport event: SessionEvent) { take(event) }
 
     func session(_ session: TerminalSession, didCopy text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.current.clearContents()
+        NSPasteboard.current.setString(text, forType: .string)
     }
 
     func sessionDidEnd(_ session: TerminalSession) { workspace?.paneDidEnd(self) }
@@ -156,9 +161,12 @@ extension Pane: TerminalViewDelegate {
     func terminalViewDidRefresh(_ view: TerminalView) {
         readFacts()
         if inspectedRow != nil { updateInspection() }
+        finder.screenChanged()
     }
 
     func terminalView(_ view: TerminalView, didPickRow row: Int) { inspectedRow = row }
+
+    func terminalView(_ view: TerminalView, isOver link: LinkTarget?) { if self.link != link?.label { self.link = link?.label } }
 
     func terminalViewNeedsMenu(_ view: TerminalView) -> NSMenu? { workspace?.contextMenu(for: self) }
 }

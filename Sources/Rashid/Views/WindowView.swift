@@ -35,6 +35,8 @@ struct WindowView: View {
         .environment(\.theme, theme)
         .environment(workspace.tips)
         .onChange(of: theme, initial: true) { workspace.theme = theme }
+        // For the Window menu and Mission Control.
+        .onChange(of: workspace.selected?.title, initial: true) { _, title in workspace.window?.title = title ?? "Rashid" }
     }
 }
 
@@ -43,20 +45,42 @@ private struct Bar: View {
     @Environment(\.theme) private var theme
     @Environment(\.appearsActive) private var appearsActive
 
+    @State private var tabsWidth: CGFloat = 60
+    @State private var frames: [UUID: CGRect] = [:]
+
     private func perform(_ action: Action) { (NSApp.delegate as? AppDelegate)?.perform(action) }
+
+    /// The tab goes past another one once the pointer is over its middle.
+    private func drag(_ tab: Tab, to x: CGFloat) {
+        guard let from = workspace.tabs.firstIndex(where: { $0 === tab }) else { return }
+        for (index, other) in workspace.tabs.enumerated() where index != from {
+            guard let frame = frames[other.id], index < from ? x < frame.midX : x > frame.midX else { continue }
+            if index < from { workspace.move(tab, to: index); return }
+            if index + 1 == workspace.tabs.count || x < frames[workspace.tabs[index + 1].id]?.midX ?? .infinity { workspace.move(tab, to: index); return }
+        }
+    }
 
     var body: some View {
         HStack(spacing: 4) {
             ScrollView(.horizontal) {
                 HStack(spacing: 2) {
-                    ForEach(workspace.tabs) { TabButton(workspace: workspace, tab: $0) }
+                    ForEach(workspace.tabs) { tab in
+                        TabButton(workspace: workspace, tab: tab)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("tabs")) } action: { frames[tab.id] = $0 }
+                            .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("tabs")).onChanged { drag(tab, to: $0.location.x) })
+                    }
                 }
+                .coordinateSpace(.named("tabs"))
+                .animation(.snappy(duration: 0.2), value: workspace.tabs.map(\.id))
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsWidth = $0 }
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: workspace.tabs.count < 4, vertical: true)
+            .frame(maxWidth: tabsWidth)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
             IconButton(action: .newTab, perform: { perform(.newTab) }) { _ in LineIcon.plus }
-            Color.clear.contentShape(.rect)
+            Color.clear.frame(minWidth: 40).contentShape(.rect)
                 .gesture(WindowDragGesture())
                 .simultaneousGesture(TapGesture(count: 2).onEnded { workspace.window?.performZoom(nil) })
             IconButton(action: .commands, isOn: workspace.panel.isOpen, perform: { perform(.commands) }) { _ in
@@ -103,6 +127,10 @@ private struct TabButton: View {
                 workspace.select(tab)
                 workspace.panel.open(at: .renameTab)
             }
+            Divider()
+            Button("Move Left") { workspace.select(tab); workspace.moveTab(by: -1) }.disabled(workspace.tabs.first === tab)
+            Button("Move Right") { workspace.select(tab); workspace.moveTab(by: 1) }.disabled(workspace.tabs.last === tab)
+            Divider()
             Button("Close Tab") { workspace.close(tab) }
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])

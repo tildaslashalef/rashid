@@ -16,6 +16,10 @@ struct GeneralPage: View {
                     if let problem { Text(problem) }
                 }
                 .disabled(AppData.isDevelopment)
+                Toggle(isOn: $settings.reopensWindows) {
+                    Text("Reopen windows, tabs and splits")
+                    Text("In the folders they were in. Programs start again")
+                }
             }
             Section("Closing") {
                 Toggle("Ask before closing a running program", isOn: $settings.asksBeforeClosing)

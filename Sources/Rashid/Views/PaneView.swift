@@ -45,6 +45,17 @@ struct PaneView: View {
             TerminalHost(view: pane.view)
                 .padding(.top, hasHeader ? 0 : 6)
                 .opacity(isActive ? 1 : Settings.shared.inactiveStrength)
+                .overlay(alignment: .topTrailing) {
+                    if pane.finder.isOpen { FindBar(workspace: workspace, finder: pane.finder).frame(maxWidth: size.width - 16, alignment: .trailing).padding(8) }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let link = pane.link {
+                        Text(link).font(.system(size: 12)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+                            .padding(.horizontal, 10).frame(height: 26).floatingGlass(radius: 9)
+                            .frame(maxWidth: size.width * 0.8, alignment: .leading).padding(8)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     if pane.isInspecting { InspectorView(pane: pane, maxHeight: size.height * 0.52).padding(6) }
                 }

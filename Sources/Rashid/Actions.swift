@@ -59,9 +59,10 @@ enum Action: String, CaseIterable, Identifiable {
     case splitRight, splitDown, zoomPane, closePane, undoClose
     case focusLeft, focusRight, focusUp, focusDown, focusNext, focusPrevious
     case moveDividerLeft, moveDividerRight, moveDividerUp, moveDividerDown, balanceSplits
-    case newTab, nextTab, previousTab, goToTab, renameTab, goToActivity
+    case newTab, nextTab, previousTab, goToTab, moveTabLeft, moveTabRight, renameTab, goToActivity
     case newWindow
-    case copy, paste, selectAll, clear
+    case copy, paste, selectAll, find, findNext, findPrevious
+    case previousPrompt, nextPrompt, copyLastOutput, clear
     case biggerText, smallerText, actualSize
     case textDirection, inspector
     case theme, settings, commands
@@ -92,12 +93,20 @@ enum Action: String, CaseIterable, Identifiable {
         case .nextTab: (.tabs, "Next Tab", "shift+cmd+]")
         case .previousTab: (.tabs, "Previous Tab", "shift+cmd+[")
         case .goToTab: (.tabs, "Go to Tab…", "")
+        case .moveTabLeft: (.tabs, "Move Tab Left", "ctrl+cmd+[")
+        case .moveTabRight: (.tabs, "Move Tab Right", "ctrl+cmd+]")
         case .renameTab: (.tabs, "Rename Tab…", "")
         case .goToActivity: (.tabs, "Go to Activity", "shift+cmd+a")
         case .newWindow: (.window, "New Window", "cmd+n")
         case .copy: (.text, "Copy", "cmd+c")
         case .paste: (.text, "Paste", "cmd+v")
         case .selectAll: (.text, "Select All", "cmd+a")
+        case .find: (.text, "Find", "cmd+f")
+        case .findNext: (.text, "Find Next", "cmd+g")
+        case .findPrevious: (.text, "Find Previous", "shift+cmd+g")
+        case .previousPrompt: (.text, "Previous Command", "cmd+up")
+        case .nextPrompt: (.text, "Next Command", "cmd+down")
+        case .copyLastOutput: (.text, "Copy Last Output", "shift+cmd+c")
         case .clear: (.text, "Clear Screen", "cmd+k")
         case .biggerText: (.text, "Bigger Text", "cmd+=")
         case .smallerText: (.text, "Smaller Text", "cmd+-")
@@ -118,7 +127,7 @@ enum Action: String, CaseIterable, Identifiable {
     var repeats: Bool {
         switch self {
         case .focusLeft, .focusRight, .focusUp, .focusDown, .focusNext, .focusPrevious, .moveDividerLeft, .moveDividerRight,
-             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText: true
+             .moveDividerUp, .moveDividerDown, .nextTab, .previousTab, .biggerText, .smallerText, .findNext, .findPrevious, .previousPrompt, .nextPrompt: true
         default: false
         }
     }

@@ -134,6 +134,7 @@ struct IconButton<Icon: View>: View {
     var title: String?
     var isOn = false
     var isAvailable = true
+    var showsShortcut = true
     var perform: () -> Void
     @ViewBuilder var icon: (Bool) -> Icon
 
@@ -157,7 +158,7 @@ struct IconButton<Icon: View>: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("window")) } action: { frame = $0 }
         .onHover { inside in
             isHovered = inside
-            if inside { tips.show(.init(title: title ?? action.title, shortcut: isAvailable ? action.shortcut?.label : nil, anchor: frame)) } else { tips.hide() }
+            if inside { tips.show(.init(title: title ?? action.title, shortcut: isAvailable && showsShortcut ? action.shortcut?.label : nil, anchor: frame)) } else { tips.hide() }
         }
         .accessibilityLabel(title ?? action.title)
     }

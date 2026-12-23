@@ -48,19 +48,9 @@ final class CommandPanelModel {
         }
     }
 
-    /// Letters compared without case, tashkeel, or the forms of alef, yeh
-    /// and teh marbuta that people write interchangeably.
-    static func folded(_ text: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in text.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars where scalar.properties.generalCategory != .nonspacingMark && scalar != "ـ" {
-            out.append(scalar == "ى" ? "ي" : scalar == "ة" ? "ه" : scalar == "ٱ" ? "ا" : scalar)
-        }
-        return String(out)
-    }
-
     func items(_ workspace: Workspace) -> [Item] {
-        let words = Self.folded(query).split(separator: " ")
-        func matches(_ text: String) -> Bool { let text = Self.folded(text); return words.allSatisfy { text.contains($0) } }
+        let words = Folding.fold(query).split(separator: " ")
+        func matches(_ text: String) -> Bool { let text = Folding.fold(text); return words.allSatisfy { text.contains($0) } }
         let tabs = workspace.tabs.map { tab in
             Item(id: tab.id.uuidString, title: tab.title, hint: step == nil ? "Tab" : nil, isOn: step != nil && tab.id == workspace.selectedID) { workspace.select(tab) }
         }

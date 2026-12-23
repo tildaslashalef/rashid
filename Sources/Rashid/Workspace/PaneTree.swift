@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-enum SplitAxis { case row, column }
+enum SplitAxis: String, Codable { case row, column }
 
 /// How a tab's panes share it: a pane, or two halves side by side or one
 /// over the other.
-indirect enum PaneTree: Equatable {
+indirect enum PaneTree: Equatable, Codable {
     case pane(UUID)
     case split(id: UUID, axis: SplitAxis, ratio: Double, PaneTree, PaneTree)
 

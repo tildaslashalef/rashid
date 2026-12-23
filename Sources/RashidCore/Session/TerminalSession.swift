@@ -847,6 +847,9 @@ public final class TerminalSession: @unchecked Sendable {
             guard ghostty_render_state_update(renderState, terminal) == GHOSTTY_SUCCESS else { return nil }
             readRows()
             readCursor()
+            var bar = GhosttyTerminalScrollbar()
+            ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+            screen.firstRow = Int(bar.offset) - screen.above
             ghostty_render_state_clean(renderState)
             return screen
         }

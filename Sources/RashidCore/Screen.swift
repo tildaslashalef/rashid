@@ -104,6 +104,8 @@ public struct Screen: Equatable, Sendable {
     public var columns: Int
     /// The rows above the screen that come first in rows.
     public var above: Int
+    /// Where the first of rows is, counted from the top of the scrollback.
+    public var firstRow = 0
     public var rows: [ScreenRow]
     /// The selected columns of each row, both ends included.
     public var selections: [ClosedRange<Int>?]
@@ -116,5 +118,30 @@ public struct Screen: Equatable, Sendable {
         self.rows = rows
         self.selections = selections
         self.cursor = cursor
+    }
+}
+
+extension Screen {
+    /// The rows of the line that a row is part of.
+    public func line(around row: Int) -> ClosedRange<Int> {
+        var first = row, last = row
+        while first > 0, rows[first - 1].wraps { first -= 1 }
+        while last + 1 < rows.count, rows[last].wraps { last += 1 }
+        return first...last
+    }
+
+    /// The text of some rows, and the cell each character is in.
+    public func characters(in lines: ClosedRange<Int>) -> (text: [Character], cells: [(row: Int, column: Int)]) {
+        var text: [Character] = [], cells: [(row: Int, column: Int)] = []
+        for row in lines {
+            for (column, cell) in rows[row].cells.enumerated() where cell.width != .tail {
+                var letter = String.UnicodeScalarView()
+                letter.append(Unicode.Scalar(cell.scalar == 0 ? 0x20 : cell.scalar) ?? " ")
+                letter.append(contentsOf: cell.marks.compactMap(Unicode.Scalar.init))
+                text.append(String(letter).first ?? " ")
+                cells.append((row, column))
+            }
+        }
+        return (text, cells)
     }
 }

@@ -18,6 +18,14 @@ final class Tab: Identifiable {
         activeID = pane.id
     }
 
+    /// As it was saved. Nil when its panes don't match its splits.
+    init?(_ saved: SavedWindow.Tab, panes: [Pane]) {
+        let known = Set(panes.map(\.id))
+        guard Set(saved.tree.panes) == known, known.count == panes.count, saved.tree.panes.count == panes.count, known.contains(saved.active) else { return nil }
+        self.panes = Dictionary(uniqueKeysWithValues: panes.map { ($0.id, $0) })
+        (name, tree, activeID) = (saved.name, saved.tree, saved.active)
+    }
+
     var active: Pane { panes[activeID]! }
 
     /// What matters most of what its panes are doing.
@@ -97,9 +105,24 @@ final class Workspace {
 
     private var startFolder: String? { Settings.shared.splitFolder == .same ? active?.session.directory : nil }
 
-    private func makePane(directory: String?) -> Pane? {
+    /// Opens the tabs of a saved window. False when none could be.
+    func restore(_ saved: SavedWindow) -> Bool {
+        for tab in saved.tabs {
+            let panes = tab.panes.compactMap { old -> Pane? in
+                let pane = makePane(id: old.id, directory: old.folder)
+                pane?.ownDirection = old.direction.flatMap(TextDirection.init)
+                return pane
+            }
+            if let tab = Tab(tab, panes: panes) { tabs.append(tab) } else { panes.forEach { $0.session.terminate() } }
+        }
+        guard !tabs.isEmpty else { return false }
+        select(tabs[min(max(0, saved.selected), tabs.count - 1)])
+        return true
+    }
+
+    private func makePane(id: UUID = UUID(), directory: String?) -> Pane? {
         do {
-            let pane = try Pane(directory: directory, theme: theme)
+            let pane = try Pane(id: id, directory: directory, theme: theme)
             pane.workspace = self
             return pane
         } catch {
@@ -125,6 +148,17 @@ final class Workspace {
     func stepTab(_ step: Int) {
         guard let index = tabs.firstIndex(where: { $0.id == selectedID }), !tabs.isEmpty else { return }
         select(tabs[(index + step + tabs.count) % tabs.count])
+    }
+
+    func moveTab(by step: Int) {
+        guard let index = tabs.firstIndex(where: { $0.id == selectedID }), tabs.indices.contains(index + step) else { return }
+        tabs.swapAt(index, index + step)
+    }
+
+    /// Puts a tab where another one is.
+    func move(_ tab: Tab, to index: Int) {
+        guard let from = tabs.firstIndex(where: { $0 === tab }), tabs.indices.contains(index), from != index else { return }
+        tabs.insert(tabs.remove(at: from), at: index)
     }
 
     // MARK: Panes
@@ -288,7 +322,7 @@ final class Workspace {
     func contextMenu(for pane: Pane) -> NSMenu {
         let menu = NSMenu()
         func add(_ action: Action) { menu.addItem(MainMenu.item(action)) }
-        [.copy, .paste, .selectAll].forEach(add)
+        [.copy, .copyLastOutput, .paste, .selectAll, .find].forEach(add)
         menu.addItem(.separator())
         [.splitRight, .splitDown, .zoomPane, .closePane].forEach(add)
         menu.addItem(.separator())

@@ -8,7 +8,7 @@ import RashidCore
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
 /// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
-/// drag X Y X Y, tip ACTION X Y, pause NAME (prints it and waits, to take a
+/// drag X Y X Y, find TEXT, link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), screen, selection, tabs, focus (print what they name), window
 /// (prints the window's number), quit.
 enum Development {
@@ -18,6 +18,8 @@ enum Development {
     }()
 
     static var isScripted: Bool { script != nil }
+    /// A script starts from nothing, unless it is about this.
+    static var savesWindows: Bool { !isScripted || CommandLine.arguments.contains("--restore") }
     /// Draws as if the window were in front.
     static var actsActive: Bool { isScripted }
 
@@ -72,6 +74,17 @@ enum Development {
                     if let terminal { kind == .leftMouseDown ? terminal.mouseDown(with: event) : kind == .leftMouseUp ? terminal.mouseUp(with: event) : () } else { window.sendEvent(event) }
                 }
             }
+        case "find": app.current?.workspace.active?.finder.query = value
+        case "link":
+            // As if the pointer were there with Command held.
+            guard numbers.count == 2, let window, let view = window.contentView?.superview?.hitTest(NSPoint(x: numbers[0], y: window.frame.height - numbers[1])) as? TerminalView,
+                  let event = NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: numbers[0], y: window.frame.height - numbers[1]), modifierFlags: .command, timestamp: 0,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            view.mouseMoved(with: event)
+            print("link", app.current?.workspace.active?.link ?? "none")
+            fflush(stdout)
+        case "open": app.application(NSApp, open: [URL(filePath: value)])
+        case "clipboard": print("clipboard", NSPasteboard.current.string(forType: .string) ?? ""); fflush(stdout)
         case "pause":
             print("pause", value)
             fflush(stdout)
@@ -83,10 +96,19 @@ enum Development {
         case "drag":
             guard numbers.count == 4, let window else { return }
             let from = NSPoint(x: numbers[0], y: window.frame.height - numbers[1]), to = NSPoint(x: numbers[2], y: window.frame.height - numbers[3])
-            guard let view = window.contentView?.superview?.hitTest(from) as? TerminalView else { return }
             func event(_ kind: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
                 NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                                    eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            guard let view = window.contentView?.superview?.hitTest(from) as? TerminalView else {
+                window.sendEvent(event(.leftMouseDown, from))
+                for part in 1...10 {
+                    let at = Double(part) / 10
+                    window.sendEvent(event(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * at, y: from.y + (to.y - from.y) * at)))
+                    try? await Task.sleep(for: .milliseconds(30))
+                }
+                window.sendEvent(event(.leftMouseUp, to))
+                return
             }
             view.mouseDown(with: event(.leftMouseDown, from))
             view.mouseDragged(with: event(.leftMouseDragged, to))
@@ -116,4 +138,9 @@ enum Development {
                                            isARepeat: false, keyCode: code) else { return }
         if let event = app.handle(event) { window.sendEvent(event) }
     }
+}
+
+extension NSPasteboard {
+    /// A script leaves the user's clipboard alone.
+    static let current = Development.isScripted ? NSPasteboard(name: .init("dev.nuclis.rashid.script")) : .general
 }
