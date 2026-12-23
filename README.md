@@ -94,7 +94,7 @@ assets.
 
 The order of Arabic text is worked out by
 [SheenBidi](https://github.com/Tehreer/SheenBidi), by Muhammad Tayyab Akram. The
-themes are by their own authors. All licenses are in
+themes are by their own authors. Their licenses are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Documents
@@ -103,3 +103,7 @@ themes are by their own authors. All licenses are in
 - [How it looks and feels](docs/DESIGN.md)
 - [How it is built](docs/ARCHITECTURE.md)
 - [What's new](CHANGELOG.md)
+
+## License
+
+Rashid is under the [MIT License](LICENSE).

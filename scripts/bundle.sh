@@ -62,7 +62,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bin"
 cp "$bin/Rashid" "$app/Contents/MacOS/Rashid"
 cp "$icon/Rashid.icns" "$app/Contents/Resources/Rashid.icns"
 cp Support/rashid "$app/Contents/Resources/bin/rashid"
-cp THIRD_PARTY_NOTICES.md CHANGELOG.md "$app/Contents/Resources/"
+cp LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md "$app/Contents/Resources/"
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s/__TERMINAL__/$VT_VERSION (${VT_COMMIT:0:9})/" Support/Info.plist > "$app/Contents/Info.plist"
 if [[ "$release" == false ]]; then
     /usr/libexec/PlistBuddy -c "Add :RashidDevelopment bool true" "$app/Contents/Info.plist"
