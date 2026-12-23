@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct ThemesPage: View {
     @Bindable private var settings = Settings.shared
+    @Bindable private var navigation = SettingsWindow.navigation
     @Environment(\.colorScheme) private var scheme
     @State private var isImporting = false
     @State private var problem: String?
@@ -19,11 +20,23 @@ struct ThemesPage: View {
                     Text("The window's glass takes the theme's background color")
                 }
                 LabeledContent {
+                    Button("Edit…") { SettingsWindow.navigation.editedTheme = settings.theme(isDark: scheme == .dark).toEdit }
+                } label: {
+                    Text("Edit the theme in use")
+                    Text("One that came with Rashid stays as it is: you change a copy")
+                }
+                LabeledContent {
                     Button("Import…") { isImporting = true }
                 } label: {
                     Text("Import a theme")
                     if let problem { Text(problem).foregroundStyle(.red) } else { Text("A Ghostty theme file, or the colors exported from iTerm") }
                 }
+            }
+        }
+        .sheet(item: $navigation.editedTheme) { theme in
+            ThemeEditor(theme: theme) { new in
+                if let index = settings.ownThemes.firstIndex(where: { $0.id == new.id }) { settings.ownThemes[index] = new } else { settings.ownThemes.append(new) }
+                settings.use(new)
             }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.item]) { result in
@@ -36,7 +49,10 @@ struct ThemesPage: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
                 ForEach(settings.themes(isDark: isDark)) { theme in
                     PictureChoice(title: theme.name, isOn: settings.theme(isDark: isDark).id == theme.id) { settings.use(theme) } picture: { ThemeCard(theme: theme) }
-                        .contextMenu { if settings.ownThemes.contains(theme) { Button("Delete Theme", role: .destructive) { settings.ownThemes.removeAll { $0.id == theme.id } } } }
+                        .contextMenu {
+                            Button(settings.ownThemes.contains(theme) ? "Edit Theme…" : "Edit a Copy…") { navigation.editedTheme = theme.toEdit }
+                            if settings.ownThemes.contains(theme) { Button("Delete Theme", role: .destructive) { settings.ownThemes.removeAll { $0.id == theme.id } } }
+                        }
                 }
             }
             .padding(.vertical, 8)

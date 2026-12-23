@@ -122,4 +122,22 @@ import Testing
         #expect(shape.edges[0].lowerBound == 0 && shape.edges[1].lowerBound == shape.edges[0].upperBound)
         #expect(shape.glyphs.allSatisfy { CTFontGetSize($0.font) == fonts.size * fonts.choice.arabicScale })
     }
+
+    /// Needs a font with signs of its own; says nothing on a Mac without it.
+    @Test(.enabled(if: FontLibrary.fixedFamilies().contains("JetBrainsMono Nerd Font Mono"))) func signsOnlyOnTheGrid() {
+        func glyphs(_ text: String, joins: Bool) -> [[CGGlyph]] {
+            var choice = FontChoice()
+            (choice.family, choice.joinsSymbols) = ("JetBrainsMono Nerd Font Mono", joins)
+            let fonts = Fonts(choice, backingScale: 2)
+            let row = ScreenRow(text, columns: 24)
+            let order = LineOrder.order(Screen(columns: 24, rows: [row], selections: [nil]), direction: .automatic, arabicAtRight: false)[0]
+            return RowShape(row: row, order: order, fonts: fonts).glyphs.map(\.glyphs)
+        }
+        let plain = glyphs("a != b", joins: false).flatMap(\.self)
+        #expect(plain.count == 4)
+        #expect(glyphs("a != b", joins: true).flatMap(\.self) != plain)
+        // The sign is made for reading left to right.
+        #expect(glyphs("عالم != 12", joins: true).contains([plain[2], plain[1]]))
+        #expect(glyphs("عالم != 12", joins: false).contains([plain[2], plain[1]]))
+    }
 }

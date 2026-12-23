@@ -58,6 +58,10 @@ struct TerminalPage: View {
             }
             Sample(rows: Sample.typography)
             Toggle("Thicker strokes", isOn: $settings.hasThickStrokes)
+            Toggle(isOn: $settings.joinsSymbols) {
+                Text("Ligatures")
+                Text("Draws symbols such as => and != as one sign, in fonts that have them")
+            }
         }
     }
 

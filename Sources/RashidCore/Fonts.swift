@@ -12,6 +12,8 @@ public struct FontChoice: Equatable, Sendable {
     public var arabicStyle = "Regular"
     /// How much larger Arabic letters are than Latin ones.
     public var arabicScale: CGFloat = 1.22
+    /// Symbols such as => are drawn as the one sign a font has for them.
+    public var joinsSymbols = false
 
     public init() {}
 }
@@ -35,11 +37,23 @@ public final class Fonts {
     let gap: CGFloat
 
     private let faces: [CTFont]
+    /// The same, always one sign for a character.
+    private let plainFaces: [CTFont]
     private let arabicFaces: [CTFont]
     private var glyphs: [UInt64: (font: CTFont, glyph: CGGlyph)?] = [:]
     /// The words set lately. Setting one takes a hundred times longer than
     /// finding it here, and scrolling shows the same ones again and again.
     var words = BoundedCache<[UInt32], RowShape.Word>(limit: 4096)
+
+    /// What the font makes of symbols beside each other, or nil when it
+    /// draws them as they are.
+    private var signs = BoundedCache<[UInt32], Sign>(limit: 1024)
+
+    /// One place for a sign, or for the lack of one.
+    final class Sign {
+        let runs: [(font: CTFont, glyphs: [CGGlyph], positions: [CGPoint])]?
+        init(_ runs: [(font: CTFont, glyphs: [CGGlyph], positions: [CGPoint])]?) { self.runs = runs }
+    }
 
     public init(_ choice: FontChoice, backingScale: CGFloat) {
         self.choice = choice
@@ -50,6 +64,9 @@ public final class Fonts {
         let bold = FontLibrary.bold(regular, family: choice.family, style: choice.style, isFixed: true)
         func italic(_ font: NSFont) -> CTFont { NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) as CTFont }
         faces = [regular as CTFont, bold as CTFont, italic(regular), italic(bold)]
+        let single = ["calt", "liga", "clig"].map { [kCTFontOpenTypeFeatureTag: $0 as CFString, kCTFontOpenTypeFeatureValue: 0 as CFNumber] as CFDictionary }
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFeatureSettingsAttribute: single] as CFDictionary)
+        plainFaces = faces.map { CTFontCreateCopyWithAttributes($0, 0, nil, descriptor) }
         // Arabic has no italic. The system font reads it with SF Arabic.
         let arabic = FontLibrary.font(family: choice.arabicFamily, style: choice.arabicStyle, size: size * choice.arabicScale, isFixed: false)
         arabicFaces = [arabic as CTFont, FontLibrary.bold(arabic, family: choice.arabicFamily, style: choice.arabicStyle, isFixed: false) as CTFont]
@@ -73,6 +90,12 @@ public final class Fonts {
         faces[(style.contains(.bold) ? 1 : 0) + (style.contains(.italic) ? 2 : 0)]
     }
 
+    /// For symbols in text read from right to left: what fonts join them to
+    /// is made for the other way.
+    func plainFace(_ style: Cell.Style) -> CTFont {
+        plainFaces[(style.contains(.bold) ? 1 : 0) + (style.contains(.italic) ? 2 : 0)]
+    }
+
     func arabicFace(_ style: Cell.Style) -> CTFont {
         arabicFaces[style.contains(.bold) ? 1 : 0]
     }
@@ -86,6 +109,29 @@ public final class Fonts {
         let found = lookUp(scalar, in: faces[face])
         glyphs[key] = .some(found)
         return found
+    }
+
+    func sign(_ scalars: [UInt32], style: Cell.Style) -> Sign {
+        let face = (style.contains(.bold) ? 1 : 0) + (style.contains(.italic) ? 2 : 0)
+        let key = scalars + [UInt32(face)]
+        if let known = signs[key] { return known }
+        let made = Sign(lookUp(sign: scalars, in: faces[face]))
+        signs[key] = made
+        return made
+    }
+
+    private func lookUp(sign scalars: [UInt32], in font: CTFont) -> [(font: CTFont, glyphs: [CGGlyph], positions: [CGPoint])]? {
+        // All of them are ASCII: a unit is a character and a cell.
+        let units = scalars.map { UniChar(truncatingIfNeeded: $0) }
+        var single = [CGGlyph](repeating: 0, count: units.count)
+        guard CTFontGetGlyphsForCharacters(font, units, &single, units.count) else { return nil }
+        let text = NSAttributedString(string: String(decoding: units, as: UTF16.self), attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        let runs = RowShape.runs(of: CTLineCreateWithAttributedString(text))
+        guard runs.flatMap(\.glyphs) != single else { return nil }
+        // Each keeps its place in its own cell, which is a little wider or
+        // narrower than the font has it.
+        let spare = cell.width - CTFontGetAdvancesForGlyphs(font, .horizontal, single, nil, 1)
+        return runs.map { run in (run.font, run.glyphs, zip(run.positions, run.indices).map { CGPoint(x: $0.x + CGFloat($1) * spare, y: $0.y) }) }
     }
 
     /// A font on this Mac with the icons that prompts and editors use. The

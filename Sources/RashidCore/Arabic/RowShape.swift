@@ -52,6 +52,7 @@ public struct RowShape {
                 continue
             }
             let column = order.logical[place]
+            if fonts.choice.joinsSymbols, let count = addSign(at: place, cells: cells, fonts: fonts) { place += count; continue }
             addCell(column, x: CGFloat(place) * width, cells: cells, fonts: fonts)
             place += cells[column].width == .wide ? 2 : 1
         }
@@ -188,6 +189,22 @@ public struct RowShape {
 
     // MARK: Left to right
 
+    /// Symbols that follow each other and look alike, drawn as one sign when
+    /// the font has it. How many cells that took, or nil.
+    private mutating func addSign(at place: Int, cells: [Cell], fonts: Fonts) -> Int? {
+        func isSymbol(_ cell: Cell) -> Bool { cell.scalar < 0x7F && Self.symbols.contains(UInt8(cell.scalar)) && cell.marks.isEmpty && !cell.style.contains(.invisible) }
+        let first = order.logical[place]
+        guard isSymbol(cells[first]) else { return nil }
+        var end = place + 1
+        while end < order.logical.count, order.logical[end] == first + end - place, isSymbol(cells[order.logical[end]]), Ink(cells[order.logical[end]]) == Ink(cells[first]),
+              cells[order.logical[end]].style == cells[first].style { end += 1 }
+        guard end > place + 1, let runs = fonts.sign(cells[first..<first + end - place].map(\.scalar), style: cells[first].style).runs else { return nil }
+        for run in runs { glyphs.append(Glyphs(font: run.font, glyphs: run.glyphs, positions: run.positions, origin: CGFloat(place) * fonts.cell.width, column: first)) }
+        return end - place
+    }
+
+    private static let symbols = Set("!#$%&()*+,-./:;<=>?@[\\]^_{|}~".utf8)
+
     private mutating func addCell(_ column: Int, x origin: CGFloat, cells: [Cell], fonts: Fonts) {
         let cell = cells[column]
         guard !cell.isBlank, cell.width != .tail, !cell.style.contains(.invisible) else { return }
@@ -241,7 +258,7 @@ public struct RowShape {
             let joiner = "\u{200D}"
             if joinsPrevious { append(joiner, font: fonts.arabicFace([]), owner: 0) }
             for (owner, cell) in cells.enumerated() {
-                append(RowShape.string(cell), font: Script.mayBeRightToLeft(cell.scalar) ? fonts.arabicFace(cell.style) : fonts.face(cell.style), owner: owner)
+                append(RowShape.string(cell), font: Script.mayBeRightToLeft(cell.scalar) ? fonts.arabicFace(cell.style) : fonts.plainFace(cell.style), owner: owner)
             }
             if joinsNext { append(joiner, font: fonts.arabicFace([]), owner: cells.count - 1) }
             self.owners = owners
@@ -404,7 +421,7 @@ public struct RowShape {
         var indices: [Int]
     }
 
-    fileprivate static func runs(of line: CTLine) -> [Run] {
+    static func runs(of line: CTLine) -> [Run] {
         (CTLineGetGlyphRuns(line) as! [CTRun]).map { run in
             let count = CTRunGetGlyphCount(run)
             let all = CFRange(location: 0, length: 0)

@@ -70,6 +70,7 @@ final class Settings {
     var fontSize: Double = Settings.usualFontSize { didSet { store?.set(fontSize, forKey: "terminal.fontSize") } }
     var lineHeight: Double = 1.6 { didSet { store?.set(lineHeight, forKey: "terminal.lineHeight") } }
     var hasThickStrokes: Bool = false { didSet { store?.set(hasThickStrokes, forKey: "terminal.hasThickStrokes") } }
+    var joinsSymbols: Bool = false { didSet { store?.set(joinsSymbols, forKey: "terminal.joinsSymbols") } }
     var isDisplayP3: Bool = false { didSet { store?.set(isDisplayP3, forKey: "terminal.isDisplayP3") } }
     var usesOnlyThemeColors: Bool = false { didSet { store?.set(usesOnlyThemeColors, forKey: "terminal.usesOnlyThemeColors") } }
     /// The other 240 colours come from the theme too.
@@ -135,6 +136,7 @@ final class Settings {
         font.arabicFamily = arabicFamily
         font.arabicStyle = arabicStyle
         font.arabicScale = arabicScale
+        font.joinsSymbols = joinsSymbols
         return font
     }
 
@@ -166,7 +168,7 @@ final class Settings {
     private static let keys = [
         "appearance.theme", "themes.light", "themes.dark", "themes.tintsWindow", "themes.own", "appearance.transparency",
         "appearance.inactiveStrength", "interface.paneStyle", "interface.paneHeaders", "terminal.fontFamily", "terminal.fontStyle",
-        "terminal.fontSize", "terminal.lineHeight", "terminal.hasThickStrokes", "terminal.isDisplayP3", "terminal.usesOnlyThemeColors",
+        "terminal.fontSize", "terminal.lineHeight", "terminal.hasThickStrokes", "terminal.joinsSymbols", "terminal.isDisplayP3", "terminal.usesOnlyThemeColors",
         "terminal.mixesAllColors", "terminal.boldIsBright", "terminal.cursor", "terminal.cursorBlink", "terminal.cursorThickness",
         "terminal.cursorIsRounded", "terminal.cursorIsForced", "terminal.optionKey", "terminal.remembersKeyboard", "terminal.keepsTextReadable",
         "terminal.scrollback", "terminal.splitFolder", "notifications.marksTabs", "notifications.shows", "notifications.badgesDock",
@@ -202,6 +204,7 @@ final class Settings {
         fontSize = within(Self.fontSizes, number("terminal.fontSize", usual.fontSize))
         lineHeight = within(Self.lineHeights, number("terminal.lineHeight", usual.lineHeight))
         hasThickStrokes = flag("terminal.hasThickStrokes", usual.hasThickStrokes)
+        joinsSymbols = flag("terminal.joinsSymbols", usual.joinsSymbols)
         isDisplayP3 = flag("terminal.isDisplayP3", usual.isDisplayP3)
         usesOnlyThemeColors = flag("terminal.usesOnlyThemeColors", usual.usesOnlyThemeColors)
         mixesAllColors = flag("terminal.mixesAllColors", usual.mixesAllColors)

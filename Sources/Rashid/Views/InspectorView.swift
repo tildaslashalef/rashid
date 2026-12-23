@@ -27,10 +27,11 @@ struct InspectorView: View {
                             Rectangle().fill(theme.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                             GridRow {
                                 Text("\(index + 1)")
-                                Text(run.text.trimmingCharacters(in: .whitespaces).isEmpty ? "space" : run.text)
-                                    .font(run.isRightToLeft ? .system(size: 14) : .system(size: 12, design: .monospaced))
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Group {
+                                    if run.text.trimmingCharacters(in: .whitespaces).isEmpty { Text("space") } else { ShapedText(text: run.text, isRightToLeft: run.isRightToLeft) }
+                                }
+                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                                .clipped()
                                 Text(run.isRightToLeft ? "Right to left" : "Left to right")
                                 Text("\(run.level)")
                                 Text(range(run.columns))

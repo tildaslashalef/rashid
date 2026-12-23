@@ -30,8 +30,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: ["Open Rashid at login", "Reopen windows, tabs and splits", "Bring back what was on screen", "Open a terminal over any app", "Ask before closing a running program", "New tabs and splits open in", "The rashid command", "Settings as a text file"]
         case .interface: ["Match System", "Light", "Dark", "Window glass", "Pane spacing", "Pane headers", "Strength of inactive panes"]
-        case .themes: ["Tint the window with the theme", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
-        case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Text direction", "Arabic lines start at",
+        case .themes: ["Tint the window with the theme", "Edit the theme in use", "Import a theme"] + (TerminalTheme.builtIn + Settings.shared.ownThemes).map(\.name)
+        case .terminal: ["Terminal font", "Font size", "Line height", "Arabic font", "Size next to Latin text", "Thicker strokes", "Ligatures", "Text direction", "Arabic lines start at",
                           "Left and Right follow the screen", "Option key", "Each pane remembers its keyboard", "Protect passwords you type", "Lines kept above the screen"]
         case .colors: ["Improve text contrast", "Use Display P3 colors", "Use only the theme's colors", "Mix all 256 colors from the theme", "Bold text uses bright colors"]
         case .cursor: ["Cursor shape", "Blink speed", "Thickness", "Rounded corners", "Keep this shape"]
@@ -71,6 +71,8 @@ enum SettingsWindow {
 final class SettingsNavigation {
     private(set) var history: [SettingsPage] = [.general]
     private(set) var position = 0
+    /// The theme being changed.
+    var editedTheme: TerminalTheme?
 
     var page: SettingsPage { history[position] }
     var canGoBack: Bool { position > 0 }

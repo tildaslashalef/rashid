@@ -61,6 +61,8 @@ enum Development {
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
         case "theme": if let theme = (TerminalTheme.builtIn + Settings.shared.ownThemes).first(where: { $0.id == value }) { Settings.shared.use(theme) }
         case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
+        case "editTheme": SettingsWindow.navigation.editedTheme = Settings.shared.theme(isDark: value != "light").toEdit
+        case "sheet": print("window", (SettingsWindow.window?.attachedSheet ?? window?.attachedSheet)?.windowNumber ?? 0); fflush(stdout)
         case "settingsFile": Settings.shared.createFile()
         case "settings": SettingsWindow.show(SettingsPage(rawValue: value) ?? .general)
         case "scroll":
@@ -164,7 +166,12 @@ enum Development {
         case "window":
             print("window", (value == "settings" ? SettingsWindow.window : window)?.windowNumber ?? 0)
             fflush(stdout)
-        case "quit": NSApp.terminate(nil)
+        case "quit":
+            // A sheet would keep the app from going.
+            SettingsWindow.navigation.editedTheme = nil
+            for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
+            try? await Task.sleep(for: .seconds(0.6))
+            NSApp.terminate(nil)
         default: print("unknown step", name)
         }
     }
