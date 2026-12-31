@@ -1,0 +1,29 @@
+#!/bin/sh
+# Opens folders in Rashid, each in a tab.
+usage() {
+    echo "usage: rashid [folder ...]"
+    echo "Opens each folder in a tab of Rashid; without one, this folder."
+    echo "A file opens the folder it is in."
+}
+
+# The app this command came with, wherever a link to it is.
+self="$0"
+while [ -L "$self" ]; do
+    target="$(readlink "$self")"
+    case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+done
+app="$(cd "$(dirname "$self")/../../.." && pwd)"
+
+case "${1:-}" in
+    -h | --help) usage; exit 0 ;;
+    -v | --version) echo "Rashid $(defaults read "$app/Contents/Info" CFBundleShortVersionString)"; exit 0 ;;
+    --) shift ;;
+    -*) usage >&2; exit 2 ;;
+esac
+
+[ $# -gt 0 ] || set -- .
+for folder in "$@"; do
+    [ -e "$folder" ] || { echo "rashid: no such folder: $folder" >&2; exit 1; }
+    case "$folder" in /*) ;; *) folder="$PWD/$folder" ;; esac
+    open -a "$app" "$folder" || exit 1
+done
