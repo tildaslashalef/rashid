@@ -12,7 +12,7 @@ macOS 26 · Apple silicon · MIT License
 
 </div>
 
-![Rashid showing an Arabic note about the Rosetta Stone beside English commands in split panes, fixing a command typed on the Arabic keyboard, searching, and the reading view](docs/media/demo.gif)
+![Rashid showing an Arabic note about the Rosetta Stone beside English commands in split panes, fixing a command typed on the Arabic keyboard, searching, a task list, the reading view, a closed tab that comes back with its program running, and a light theme with the IBM Plex fonts](docs/media/demo.gif)
 
 *Recorded from the real app with `make demo`.*
 

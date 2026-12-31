@@ -46,6 +46,13 @@ wait 3.5
 key escape
 wait 0.3
 key cmd+k
+wait 0.3
+pause Task lists and code keep their shape in Arabic
+type bat مهام.md
+wait 0.4
+key enter
+wait 3.8
+key cmd+k
 pause Long lines break anywhere. ⇧⌘O reads them as a page
 type cat المفتاح.txt
 wait 0.4
@@ -55,9 +62,24 @@ action readingView
 wait 5
 action zoomPane
 wait 0.8
+pause Closed a tab by mistake? ⇧⌘T brings it back, still running
+action newTab
+wait 1
+type for n in (seq 99); echo "السطر $n"; sleep 0.4; end
+wait 0.3
+key enter
+wait 2.4
+action closeTab
+wait 1.8
+action undoClose
+wait 3.2
+action previousTab
 pause Seventeen themes, dark and light
 theme rashid-light
 appearance light
-wait 4
+wait 2.6
+pause IBM Plex, made for both scripts, comes with it
+fonts IBM Plex Mono, IBM Plex Sans Arabic
+wait 3.4
 pause end
 quit

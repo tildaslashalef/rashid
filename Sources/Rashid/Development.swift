@@ -7,7 +7,7 @@ import RashidCore
 ///     build/Rashid.app/Contents/MacOS/Rashid --script steps.txt
 ///
 /// Each line is a step: type TEXT, key SHORTCUT, action NAME, wait SECONDS,
-/// appearance light|dark, theme ID, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
+/// appearance light|dark, theme ID, fonts LATIN, ARABIC, size W H, settings PAGE, scroll Y (that page), hover X Y, click X Y,
 /// typed TEXT (as on a US keyboard), typedArabic TEXT (the same keys on an Arabic one), drag X Y X Y [option] (a click when both are the same), hoverTab NUMBER, find TEXT, matches (waits, prints how many), menu X Y (prints its titles), link X Y (under the pointer), open FOLDER, tip ACTION X Y, pause NAME (prints it and waits, to take a
 /// picture), front NUMBER (the window that the next steps are for), pick NUMBER (from the command panel), draw FILE WINDOW (into a PNG, also while the screen is locked: main, about, news or settings), screen, selection, spoken TEXT (what VoiceOver is told, and where TEXT is), tabs, windows, dock (the menu of its icon), focus (print what they name), window
 /// (prints the window's number), quit.
@@ -105,6 +105,9 @@ enum Development {
         case "wait": try? await Task.sleep(for: .seconds(numbers.first ?? 1))
         case "appearance": Settings.shared.appearance = Appearance(rawValue: value) ?? .system
         case "theme": if let theme = (TerminalTheme.builtIn + Settings.shared.ownThemes).first(where: { $0.id == value }) { Settings.shared.use(theme) }
+        case "fonts":
+            let families = value.split(separator: ", ").map(String.init)
+            if families.count == 2 { (Settings.shared.fontFamily, Settings.shared.arabicFamily) = (families[0], families[1]) }
         case "size": if numbers.count == 2 { window?.setContentSize(NSSize(width: numbers[0], height: numbers[1])) }
         case "editTheme": SettingsWindow.navigation.editedTheme = Settings.shared.theme(isDark: value != "light").toEdit
         case "sheet": print("window", (SettingsWindow.window?.attachedSheet ?? window?.attachedSheet)?.windowNumber ?? 0); fflush(stdout)

@@ -8,5 +8,9 @@ set -g fish_autosuggestion_enabled 0
 function fish_prompt
     printf '%s%s %s❯%s ' (set_color cyan) (path basename $PWD) (set_color --bold green) (set_color normal)
 end
+# The program alone: the folder is beside it already.
+function fish_title
+    set -q argv[1]; and string split -f1 ' ' -- $argv[1]; or echo fish
+end
 cd /tmp/rosetta
 clear

@@ -29,7 +29,7 @@ mkdir -p "$work/config/fish" "$work/data" docs/media
 cp -R build/Rashid.app "$work/Rashid.app"
 cp Support/demo/config.fish "$work/config/fish/config.fish"
 cp Support/demo/notes/* "$notes/"
-echo '{ "appearance.theme": "dark", "terminal.fontSize": 15, "notifications.shows": false }' > "$work/data/settings.json"
+echo '{ "appearance.theme": "dark", "terminal.fontSize": 15, "notifications.shows": false, "general.asksBeforeClosing": false }' > "$work/data/settings.json"
 
 # A few commits to look at, by nobody.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
